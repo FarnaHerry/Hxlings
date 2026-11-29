@@ -112,6 +112,22 @@ jobs:
         with:
           path: site
 
+      - name: Wait for Pages artifact visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 15); do
+            count="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=github-pages" --jq '.total_count')"
+            if [ "${count:-0}" -ge 1 ]; then
+              echo "github-pages artifact visible (count=${count})"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Timed out waiting for github-pages artifact visibility"
+          exit 1
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
