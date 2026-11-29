@@ -70,6 +70,31 @@ void AuditAllPagesAtViewport(
         ui.Pump();
     }
 
+    try {
+        auto dash_scroll = ui.Find(UiSelector::Key("dashboard-scroll"));
+        auto detail_btn = dash_scroll.ScrollUntil(UiSelector::Key("selflog-detail-0"));
+        if (SafeTap(ctx, vp_tag + " / SelfLogTraceDialog", detail_btn, "selflog-detail-0")) {
+            ui.Pump(400ms);
+            ui.Pump();
+            if (!ui.Find(UiSelector::Key("selflog-trace-dialog")).Exists()) {
+                ctx.Flag(vp_tag + " / SelfLogTraceDialog", "Clicking selflog-detail-0 did not open selflog-trace-dialog");
+            } else {
+                AuditCurrentScreen(ctx, ui, w, h, "Dashboard[SelfLogTraceDialog]", "page-dashboard", false, true);
+                ui.PressKey(Key::Escape);
+                try {
+                    ui.PumpUntil([&] { return !ui.Find(UiSelector::Key("selflog-trace-dialog")).Exists(); },
+                                 {.timeout = 2s, .step = 50ms});
+                } catch (const UiTestFailure& ex) {
+                    ctx.Flag(vp_tag + " / SelfLogTraceDialog", std::string("Escape did not close selflog-trace-dialog: ") + ex.what());
+                }
+            }
+        }
+        dash_scroll.ScrollBy({0.0F, -2000.0F});
+        ui.Pump();
+    } catch (const UiTestFailure& ex) {
+        ctx.Flag(vp_tag + " / SelfLogTraceDialog", std::string("ScrollUntil selflog-detail-0 failed: ") + ex.what());
+    }
+
     // Packages (with split view)
     SafeTap(ctx, vp_tag + " / Packages", ui.Find(UiSelector::Key("nav-packages")), "nav-packages");
     ui.Pump();

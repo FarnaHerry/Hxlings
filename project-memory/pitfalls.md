@@ -67,3 +67,11 @@
 17. **桌面启动器环境缺少 `~/.xlings` 目录导致 `xlings self update --yes` 退出 `127`**
     - **现象**：Linux/Windows 从桌面入口或系统应用菜单启动 GUI 时，继承的 `PATH` 通常仅含 `/usr/local/bin:/usr/bin:/bin`；调用 `xlings self update` 内部会通过 `sh` / `PATH` 查找裸命令 `xlings`，触发 `xlings: command not found` 并返回 `exit 127`。
     - **解决**：`src/xlings_process.cppm` 的 `BuildSanitizedEnvOverrides` 与 `BuildSanitizedSearchPath` 在 Linux/macOS/Windows 全平台把当前执行二进制所在目录及 `$XLINGS_HOME`/`$HOME/.xlings` 的 `subos/current/bin`、`bin` 前置注入子进程 `PATH`（并继续剔除 `.mcpp/registry` 与 `MCPP_BUNDLE_DIR` 前缀）。
+
+18. **`xlings self doctor` 退出码 `1` 语义与 `RunCli` 吞掉真实错误文本**
+    - **现象**：`xlings self doctor` 以退出码 `0` 表示健康、`1` 表示诊断完成且存在/仍有异常项、`2` 表示参数错误；此前 `RunCli` 仅看 `exit_code == 0` 判定成功且未从 `raw_output` 提取摘要，导致只读诊断/预演被标红为 `Command exited with code 1`，且 `--fix` 失败时（如子系统声明 `glibc@2.44.2` 而 `xlings use glibc@2.44.3` 触发 `[xlings:use] runtime activation refused`）丢失具体拒绝原因。
+    - **解决**：在 `src/xlings_parser_common.cppm` 提供 `ExtractCliErrorSummary`、`ParseDoctorOutput` 与 `FinalizeDoctorOutcome`（经 `src/xlings_client.cppm` 的 `RunCli` / `RunDoctor` 接入），对只读/预演 `doctor` 出现报告且非 CLI 参数错误时将 `exit 1` 映射为完成状态并汇总异常项，对 `--fix` 与其他非零退出提取首条 `[error]` / `refused:` / `✗` 详情写入 `CommandOutcome::error_message`。
+
+19. **`mcpp 2026.11.27.1` Linux ELF 运行时闭包校验因 `glib`/`fontconfig` 链接与加载路径不一致失败**
+    - **现象**：HuxerUI 的 `pkg-config` 为 `xim:glib@2.88.3` 与 `xim:fontconfig@2.15.0.1`（其 `.pc` 含 `lib/x86_64-linux-gnu` 而实际 `.so` 在 `lib/`）生成的链接参数导致 `libfontconfig.so.1` 回退链接到宿主 `/usr/lib64/libfontconfig.so`，且 `RPATH` 指向 `subos/default/lib`（激活 `glib@2.80.0`），触发 `runtime closure validation failed (proven Linux ELF defect)`；修改链接参数后若未 `mcpp clean`，测试二进制仍保留旧链接缓存。
+    - **解决**：在 `mcpp.toml` 的 Linux `[xlings.workspace]` 中显式声明 `"xim:fontconfig" = "2.15.0.1"` 与 `"xim:glib" = "2.88.3"`，并在 `build.mcpp` 的 `configure_linux_xpkg_runtime_closure()` 为两者追加 `lib/` 的 `link_search` 与 `-Wl,-rpath`，变更后执行 `mcpp clean && mcpp build && mcpp test`。

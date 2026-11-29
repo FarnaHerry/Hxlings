@@ -236,7 +236,13 @@ void XlingsStore::RunDoctorAsync(TaskScope tasks, ToastHandle toast, bool deep, 
             return client.RunDoctor(deep, fix, dry_run, isolation, std::move(on_line), std::move(ctrl));
         },
         [fix, dry_run](const std::shared_ptr<XlingsStore>& s, TaskScope t, const CommandOutcome& out) {
-            s->doctor_output = out.raw_output;
+            if (!out.raw_output.empty()) {
+                s->doctor_output = out.raw_output;
+            } else if (!out.error_message.empty()) {
+                s->doctor_output = out.error_message;
+            } else if (!out.status_message.empty()) {
+                s->doctor_output = out.status_message;
+            }
             if (fix && !dry_run) {
                 s->RefreshCore(t, true);
                 if (s->xlings_config_loaded.Get()) s->RefreshXlingsConfig(t, true);
@@ -309,6 +315,126 @@ void XlingsStore::RollbackProfileAsync(TaskScope tasks, ToastHandle toast, std::
             s->RefreshCore(t, true);
         }
     );
+}
+
+void XlingsStore::LoadSelfLogTrace(TaskScope tasks, std::string trace) {
+    self_log_trace_task_.Cancel();
+    self_log_trace_id = trace;
+    if (trace.empty()) {
+        self_log_trace_detail = std::string{};
+        loading_self_log_trace = false;
+        return;
+    }
+    if (skip_initial_refresh) {
+        if (self_log_trace_detail.Get().empty()) {
+            self_log_trace_detail = "00:00:00  ▸ xlings self log " + trace + "\n00:00:01  exit 0\n";
+        }
+        loading_self_log_trace = false;
+        return;
+    }
+
+    loading_self_log_trace = true;
+    self_log_trace_detail = std::string{};
+    const XlingsClient client = client_;
+    std::weak_ptr<XlingsStore> weak_self = shared_from_this();
+    self_log_trace_task_ = tasks.Launch([weak_self, client, trace = std::move(trace)]() -> Task<void> {
+        std::string detail = co_await RunWorker([client, trace]() {
+            return client.QuerySelfLogTrace(trace);
+        });
+        if (auto self = weak_self.lock()) {
+            self->self_log_trace_detail = detail.empty() ? std::string("（无详细 trace 记录）") : std::move(detail);
+            self->loading_self_log_trace = false;
+        }
+    });
+}
+
+void XlingsStore::RefreshXlingsLogs(TaskScope tasks, bool force) {
+    if (skip_initial_refresh) return;
+    if (!force && (xlings_logs_loaded.Get() || loading_xlings_logs.Get())) return;
+
+    xlings_logs_task_.Cancel();
+    loading_xlings_logs = true;
+
+    const std::string xlings_home = env.Get().xlings_home;
+    const std::string prev_selected = selected_xlings_log_path.Get();
+    std::weak_ptr<XlingsStore> weak_self = shared_from_this();
+
+    struct LogsScanResult {
+        std::string dir_utf8;
+        std::vector<XlingsLogFileEntry> files;
+        std::string selected_path;
+        std::string content;
+    };
+
+    xlings_logs_task_ = tasks.Launch([weak_self, xlings_home, prev_selected]() -> Task<void> {
+        LogsScanResult res = co_await RunWorker([xlings_home, prev_selected]() {
+            LogsScanResult out;
+            const std::filesystem::path dir = ResolveXlingsLogsDir(xlings_home);
+            out.dir_utf8 = mcpplibs::os::fs::utf8(dir);
+            out.files = ListXlingsLogFiles(dir, 40);
+
+            if (!out.files.empty()) {
+                bool keep_prev = false;
+                if (!prev_selected.empty()) {
+                    for (const auto& f : out.files) {
+                        if (f.full_path == prev_selected) {
+                            keep_prev = true;
+                            break;
+                        }
+                    }
+                }
+                out.selected_path = keep_prev ? prev_selected : out.files.front().full_path;
+                out.content = ReadXlingsLogFileTail(mcpplibs::os::fs::from_utf8(out.selected_path));
+            }
+            return out;
+        });
+
+        if (auto self = weak_self.lock()) {
+            self->xlings_logs_dir = std::move(res.dir_utf8);
+            self->xlings_log_files = std::move(res.files);
+            self->selected_xlings_log_path = std::move(res.selected_path);
+            self->selected_xlings_log_content = std::move(res.content);
+            self->xlings_logs_loaded = true;
+            self->loading_xlings_logs = false;
+        }
+    });
+}
+
+void XlingsStore::SelectXlingsLogFile(TaskScope tasks, std::string full_path) {
+    xlings_log_content_task_.Cancel();
+    selected_xlings_log_path = full_path;
+    if (full_path.empty()) {
+        selected_xlings_log_content = std::string{};
+        loading_xlings_log_content = false;
+        return;
+    }
+    if (skip_initial_refresh) {
+        loading_xlings_log_content = false;
+        return;
+    }
+
+    loading_xlings_log_content = true;
+    std::weak_ptr<XlingsStore> weak_self = shared_from_this();
+    xlings_log_content_task_ = tasks.Launch([weak_self, full_path = std::move(full_path)]() -> Task<void> {
+        std::string content = co_await RunWorker([full_path]() {
+            return ReadXlingsLogFileTail(mcpplibs::os::fs::from_utf8(full_path));
+        });
+        if (auto self = weak_self.lock()) {
+            self->selected_xlings_log_content = std::move(content);
+            self->loading_xlings_log_content = false;
+        }
+    });
+}
+
+bool XlingsStore::OpenXlingsLogsDir() {
+    const std::filesystem::path dir = ResolveXlingsLogsDir(env.Get().xlings_home);
+    if (dir.empty()) return false;
+    xlings_logs_dir = mcpplibs::os::fs::utf8(dir);
+    if (skip_initial_refresh) return true;
+
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir, ec)) return false;
+    return OpenLocalPath(dir);
 }
 
 } // namespace hxlings

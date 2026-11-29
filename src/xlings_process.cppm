@@ -2,6 +2,7 @@ export module xlings.process;
 
 import std;
 import mcpplibs.os;
+import xlings.types;
 export import xlings.process.env;
 import xlings.process.win32;
 
@@ -283,6 +284,152 @@ bool LaunchDetachedExecutable(
     } else {
         return process_detail::SpawnDetachedPosixProcess(exe_path, args, os::is_linux, os::is_linux);
     }
+}
+
+std::string FormatCliCommandLine(const std::vector<std::string>& cmd) {
+    if (cmd.empty()) return {};
+    const std::filesystem::path exe = mcpplibs::os::fs::from_utf8(cmd[0]);
+    std::string out = mcpplibs::os::fs::utf8(exe.filename());
+    if (out.empty()) out = cmd[0];
+
+    for (std::size_t i = 1; i < cmd.size(); ++i) {
+        out.push_back(' ');
+        const std::string& arg = cmd[i];
+        if (arg.empty()) {
+            out += "\"\"";
+            continue;
+        }
+        bool needs_quote = false;
+        for (const char ch : arg) {
+            if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '"' || ch == '\'') {
+                needs_quote = true;
+                break;
+            }
+        }
+        if (!needs_quote) {
+            out += arg;
+            continue;
+        }
+        out.push_back('"');
+        for (const char ch : arg) {
+            if (ch == '\\' || ch == '"') out.push_back('\\');
+            out.push_back(ch);
+        }
+        out.push_back('"');
+    }
+    return out;
+}
+
+std::filesystem::path ResolveXlingsLogsDir(std::string_view xlings_home = {}) {
+    namespace os = mcpplibs::os;
+    if (!xlings_home.empty()) {
+        return os::fs::from_utf8(xlings_home) / "logs";
+    }
+    if (const auto val = os::env::get("XLINGS_HOME");
+        val.has_value() && !val->empty() && !process_detail::ContainsMcppRegistry(*val)) {
+        return os::fs::from_utf8(*val) / "logs";
+    }
+    if (const auto home = os::dirs::home(); home.has_value() && !home->empty()) {
+        return *home / ".xlings" / "logs";
+    }
+    return {};
+}
+
+std::vector<XlingsLogFileEntry> ListXlingsLogFiles(
+    const std::filesystem::path& logs_dir,
+    std::size_t max_files = 40
+) {
+    namespace os = mcpplibs::os;
+    std::vector<XlingsLogFileEntry> files;
+    if (logs_dir.empty()) return files;
+
+    std::error_code ec;
+    if (!std::filesystem::is_directory(logs_dir, ec)) return files;
+
+    auto is_supported_log_ext = [](const std::filesystem::path& path) {
+        std::string ext = os::fs::utf8(path.extension());
+        for (char& ch : ext) {
+            if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+        }
+        return ext == ".log" || ext == ".ndjson" || ext == ".jsonl" || ext == ".txt" || ext == ".json";
+    };
+
+    const auto now_sys = std::chrono::system_clock::now();
+    const auto now_file = std::filesystem::file_time_type::clock::now();
+
+    for (auto it = std::filesystem::recursive_directory_iterator(
+             logs_dir, std::filesystem::directory_options::skip_permission_denied, ec);
+         !ec && it != std::filesystem::recursive_directory_iterator();
+         it.increment(ec)) {
+        if (it.depth() >= 3) {
+            it.disable_recursion_pending();
+        }
+        std::error_code entry_ec;
+        if (it->is_symlink(entry_ec) || !it->is_regular_file(entry_ec)) continue;
+        const std::filesystem::path& path = it->path();
+        if (!is_supported_log_ext(path)) continue;
+
+        XlingsLogFileEntry entry;
+        entry.name = os::fs::utf8(path.filename());
+        std::error_code rel_ec;
+        const std::filesystem::path rel = std::filesystem::relative(path, logs_dir, rel_ec);
+        entry.relative_path = rel_ec ? entry.name : rel.generic_string();
+        entry.full_path = os::fs::utf8(path);
+
+        const auto fsize = std::filesystem::file_size(path, entry_ec);
+        if (!entry_ec) entry.size_bytes = static_cast<std::uint64_t>(fsize);
+
+        const auto ftime = std::filesystem::last_write_time(path, entry_ec);
+        if (!entry_ec) {
+            const auto sys_tp = now_sys + std::chrono::duration_cast<std::chrono::system_clock::duration>(ftime - now_file);
+            entry.modified_epoch = std::chrono::duration_cast<std::chrono::seconds>(sys_tp.time_since_epoch()).count();
+        }
+        files.push_back(std::move(entry));
+    }
+
+    std::sort(files.begin(), files.end(), [](const XlingsLogFileEntry& a, const XlingsLogFileEntry& b) {
+        if (a.modified_epoch != b.modified_epoch) return a.modified_epoch > b.modified_epoch;
+        return a.relative_path < b.relative_path;
+    });
+    if (max_files > 0 && files.size() > max_files) {
+        files.resize(max_files);
+    }
+    return files;
+}
+
+std::string ReadXlingsLogFileTail(
+    const std::filesystem::path& file_path,
+    std::size_t max_bytes = 65536
+) {
+    if (file_path.empty()) return "（无法读取日志文件）";
+    std::ifstream in(file_path, std::ios::binary | std::ios::ate);
+    if (!in) return "（无法读取日志文件）";
+
+    const auto end_pos = in.tellg();
+    if (end_pos < 0) return "（无法读取日志文件）";
+    const std::size_t total = static_cast<std::size_t>(end_pos);
+    if (total == 0) return "（空日志文件）";
+
+    if (total > max_bytes && max_bytes > 0) {
+        in.seekg(static_cast<std::streamoff>(total - max_bytes), std::ios::beg);
+        std::string buf(max_bytes, '\0');
+        if (!in.read(buf.data(), static_cast<std::streamsize>(max_bytes))) {
+            buf.resize(static_cast<std::size_t>(in.gcount()));
+        }
+        const std::size_t first_nl = buf.find('\n');
+        if (first_nl != std::string::npos && first_nl < 512 && first_nl + 1 < buf.size()) {
+            buf.erase(0, first_nl + 1);
+        }
+        return "[文件共 " + std::to_string((total + 1023) / 1024) + " KB，仅显示末尾约 " +
+               std::to_string(max_bytes / 1024) + " KB]\n" + buf;
+    }
+
+    in.seekg(0, std::ios::beg);
+    std::string buf(total, '\0');
+    if (!in.read(buf.data(), static_cast<std::streamsize>(total))) {
+        buf.resize(static_cast<std::size_t>(in.gcount()));
+    }
+    return buf;
 }
 
 } // namespace hxlings

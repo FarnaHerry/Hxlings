@@ -524,6 +524,164 @@ void TestTimestampParsingAndFormatting() {
     Check(embedded == ("created " + local_iso + " (ok)"), "embedded ISO UTC timestamp replaced in free text");
 }
 
+void TestDoctorOutcomeAndCliErrorSummary() {
+    // 1. Quick doctor exit 1 with real findings -> ok=true, status_message summarizes finding
+    {
+        CommandOutcome raw;
+        raw.exit_code = 1;
+        raw.error_message = "Command exited with code 1";
+        raw.raw_output =
+            "xlings self doctor\n"
+            "  ✗ no active version: glibc@2.44.3 is installed in this subos but no version is active\n"
+            "    → run: xlings use glibc@2.44.3\n"
+            "  • nothing to do: 63 release anchor\n"
+            "  hint: run `xlings self doctor --fix` to repair\n";
+        const CommandOutcome out = FinalizeDoctorOutcome(raw, false, false, false);
+        Check(out.ok && out.error_message.empty(), "quick doctor exit 1 with report is treated as completed");
+        Check(out.status_message.find("1") != std::string::npos &&
+                  out.status_message.find("no active version") != std::string::npos,
+              "quick doctor status_message includes finding count and summary");
+    }
+
+    // 2. Dry-run fix exit 1 -> ok=true, status_message mentions planned actions
+    {
+        CommandOutcome raw;
+        raw.exit_code = 1;
+        raw.error_message = "Command exited with code 1";
+        raw.raw_output =
+            "deep audit scope: all installed payloads\n"
+            "xlings self doctor\n"
+            "  ✗ no active version: glibc@2.44.3 is installed in this subos\n"
+            "  dry run: 1 action(s) planned; nothing was changed\n";
+        const CommandOutcome out = FinalizeDoctorOutcome(raw, true, true, false);
+        Check(out.ok && out.error_message.empty(), "dry-run doctor --fix exit 1 is treated as completed");
+        Check(out.status_message.find("计划 1 项修复") != std::string::npos,
+              "dry-run doctor status_message reports planned action count");
+    }
+
+    // 3. Actual --fix exit 1 with runtime activation refused -> ok=false with refusal detail
+    {
+        CommandOutcome raw;
+        raw.exit_code = 1;
+        raw.error_message = "Command exited with code 1";
+        raw.raw_output =
+            "xlings self doctor\n"
+            "  ✗ no active version: glibc@2.44.3 is installed in this subos\n"
+            "[xlings:use] runtime activation refused: this SubOS declares glibc@2.44.2, but the requested runtime is glibc@2.44.3\n"
+            "  hint: some findings remain — see the reasons above\n";
+        const CommandOutcome out = FinalizeDoctorOutcome(raw, true, false, false);
+        Check(!out.ok, "actual doctor --fix exit 1 remains failed");
+        Check(out.error_message.find("runtime activation refused") != std::string::npos &&
+                  out.error_message != "Command exited with code 1",
+              "actual doctor --fix surfaces runtime activation refusal instead of generic code 1");
+    }
+
+    // 4. Actual --fix exit 1 with remaining finding and no [error]/refused line -> ok=false with finding detail
+    {
+        CommandOutcome raw;
+        raw.exit_code = 1;
+        raw.error_message = "Command exited with code 1";
+        raw.raw_output =
+            "xlings self doctor\n"
+            "  ✗ broken-shim: libz.so target missing\n"
+            "  hint: some findings remain — see the reasons above\n";
+        const CommandOutcome out = FinalizeDoctorOutcome(raw, true, false, false);
+        Check(!out.ok, "doctor --fix exit 1 with remaining finding stays failed");
+        Check(out.error_message.find("broken-shim: libz.so target missing") != std::string::npos,
+              "doctor --fix exit 1 surfaces remaining finding detail");
+    }
+
+    // 5. Healthy exit 0 across quick, dry-run, and --fix -> ok=true with distinct status_message
+    {
+        CommandOutcome q0;
+        q0.exit_code = 0;
+        const auto oq = FinalizeDoctorOutcome(q0, false, false, false);
+        const auto od = FinalizeDoctorOutcome(q0, true, true, false);
+        const auto of = FinalizeDoctorOutcome(q0, true, false, false);
+        Check(oq.ok && od.ok && of.ok, "exit 0 doctor outcomes succeed");
+        Check(!oq.status_message.empty() && !od.status_message.empty() && !of.status_message.empty() &&
+                  oq.status_message != od.status_message && od.status_message != of.status_message &&
+                  oq.status_message != of.status_message,
+              "exit 0 doctor outcomes provide distinct non-empty status messages");
+    }
+
+    // 6. CLI error exit 2 -> ok=false with unknown option message
+    {
+        CommandOutcome raw;
+        raw.exit_code = 2;
+        raw.raw_output = "[error] unknown option for `xlings self doctor`: --bad\n";
+        const CommandOutcome out = FinalizeDoctorOutcome(raw, false, false, false);
+        Check(!out.ok && out.error_message.find("unknown option") != std::string::npos,
+              "doctor exit 2 surfaces unknown option error");
+    }
+
+    // 7. Exit 1 with [error] and no doctor report header -> ok=false even when fix=false
+    {
+        CommandOutcome raw;
+        raw.exit_code = 1;
+        raw.raw_output = "[error] failed to open store lock\n";
+        const CommandOutcome out = FinalizeDoctorOutcome(raw, false, false, false);
+        Check(!out.ok && out.error_message.find("failed to open store lock") != std::string::npos,
+              "exit 1 with [error] and no doctor report is treated as failure");
+    }
+
+    // 8. Cancelled -> ok=false and Cancelled
+    {
+        CommandOutcome raw;
+        raw.exit_code = 1;
+        raw.raw_output = "xlings self doctor\n";
+        const CommandOutcome out = FinalizeDoctorOutcome(raw, false, false, true);
+        Check(!out.ok && out.error_message == "Cancelled", "cancelled doctor outcome reports Cancelled");
+    }
+
+    // 9. ExtractCliErrorSummary priority order and UTF-8 safe truncation on Chinese text
+    {
+        const std::string mixed =
+            "hint: run doctor --fix\n"
+            "  ✗ some warning\n"
+            "[error] primary failure detail\n";
+        Check(ExtractCliErrorSummary(mixed) == "[error] primary failure detail",
+              "ExtractCliErrorSummary prefers Tier 1 [error] over Tier 2/3");
+
+        std::string long_zh = "[error] ";
+        for (int i = 0; i < 90; ++i) {
+            long_zh += "中文错误";
+        }
+        const std::string truncated = ExtractCliErrorSummary(long_zh);
+        Check(truncated.size() <= 223 && truncated.ends_with("..."),
+              "ExtractCliErrorSummary truncates long UTF-8 output");
+        // Verify prefix before "..." has valid UTF-8 codepoint boundaries (no trailing incomplete multibyte sequence)
+        const std::string_view prefix(truncated.data(), truncated.size() - 3);
+        std::size_t idx = 0;
+        bool valid_utf8 = true;
+        while (idx < prefix.size()) {
+            const unsigned char c = static_cast<unsigned char>(prefix[idx]);
+            std::size_t step = 1;
+            if ((c & 0x80u) == 0) step = 1;
+            else if ((c & 0xE0u) == 0xC0u) step = 2;
+            else if ((c & 0xF0u) == 0xE0u) step = 3;
+            else if ((c & 0xF8u) == 0xF0u) step = 4;
+            else {
+                valid_utf8 = false;
+                break;
+            }
+            if (idx + step > prefix.size()) {
+                valid_utf8 = false;
+                break;
+            }
+            for (std::size_t k = 1; k < step; ++k) {
+                if ((static_cast<unsigned char>(prefix[idx + k]) & 0xC0u) != 0x80u) {
+                    valid_utf8 = false;
+                    break;
+                }
+            }
+            if (!valid_utf8) break;
+            idx += step;
+        }
+        Check(valid_utf8, "ExtractCliErrorSummary truncation respects UTF-8 boundaries");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -541,6 +699,7 @@ int main() {
     TestConfigExtensionsAndNetworkParsers();
     TestSubosGovernanceAndFormatParsers();
     TestTimestampParsingAndFormatting();
+    TestDoctorOutcomeAndCliErrorSummary();
 
     if (failures == 0) {
         std::println("All parser tests passed.");

@@ -62,6 +62,7 @@ View SettingsPage() {
             store->RefreshXlingsConfig(tasks, false);
         } else if (tab == 2) {
             store->RefreshProfiles(tasks, false);
+            store->RefreshXlingsLogs(tasks, false);
         }
     }, store->active_nav.Get(), tab);
 
@@ -541,7 +542,7 @@ View SettingsPage() {
                         Text("Hxlings", TextRole::Title)
                             .Style(TextStyle{.font = Font::System(15.5F).WithWeight(FontWeight::Bold),
                                              .foreground = theme.colors.on_surface}),
-                        StatusBadge("v0.1.4", theme.colors.primary, theme.colors.primary_container),
+                        StatusBadge("v" + std::string(kAppVersion), theme.colors.primary, theme.colors.primary_container),
                     }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
                     Text("基于 C++23 Modules、mcpp 与 HuxerUI 构建的跨平台 xlings 桌面管理器", TextRole::Label)
                         .Style(TextStyle{.font = Font::System(12.0F),
@@ -589,6 +590,7 @@ View SettingsPage() {
         body_content = Column {
             NetworkProbeCard(store, tasks, toast),
             std::move(doctor_card),
+            XlingsLogsCard(store, tasks, toast),
             std::move(maintenance_card),
             ScriptRunnerCard(store, tasks, toast),
             SelfHomeSetupCard(store, tasks, toast, dialog),

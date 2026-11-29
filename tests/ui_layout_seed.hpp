@@ -483,6 +483,42 @@ std::shared_ptr<XlingsStore> MakeSeededStore() {
 
     store->doctor_output = "[doctor] checking subos 'default'...\n[warn] xvm-active-group-incoherent: libz.so (zlib.files.3)\n[info] 114 packages checked, 1 issue found\n";
     store->clean_output = "[dry-run] reclaimable download cache: 142.4 MiB\n[dry-run] unreferenced payloads: 0 items\n";
+    store->self_log_trace_id = "trace-0";
+    store->self_log_trace_detail =
+        "08:25:52  ▸ xlings self doctor --yes --deep --fix  [agent]\n"
+        "08:25:55  ↳ xlings use glibc@2.44.3  [agent]\n"
+        "08:25:55  exit 1\n"
+        "08:25:56  exit 1\n";
+    store->xlings_logs_dir = "/home/farna/.xlings/logs";
+    store->xlings_logs_loaded = true;
+    store->xlings_log_files = {
+        XlingsLogFileEntry{
+            .name = "xim-node@26.13.1.install.log",
+            .relative_path = "hooks/xim-node@26.13.1.install.log",
+            .full_path = "/home/farna/.xlings/logs/hooks/xim-node@26.13.1.install.log",
+            .size_bytes = 2480,
+            .modified_epoch = 1795883341,
+        },
+        XlingsLogFileEntry{
+            .name = "destructive.ndjson",
+            .relative_path = "destructive.ndjson",
+            .full_path = "/home/farna/.xlings/logs/destructive.ndjson",
+            .size_bytes = 4593,
+            .modified_epoch = 1795883386,
+        },
+        XlingsLogFileEntry{
+            .name = "upgrade.ndjson",
+            .relative_path = "upgrade.ndjson",
+            .full_path = "/home/farna/.xlings/logs/upgrade.ndjson",
+            .size_bytes = 595,
+            .modified_epoch = 1795600000,
+        },
+    };
+    store->selected_xlings_log_path = "/home/farna/.xlings/logs/hooks/xim-node@26.13.1.install.log";
+    store->selected_xlings_log_content =
+        "[xim:node@26.13.1] unpacking archive...\n"
+        "[xim:node@26.13.1] writing shims to subos 'default'\n"
+        "[xim:node@26.13.1] install ok\n";
 
     std::vector<SelfLogEntry> recent_logs;
     for (int i = 0; i < 12; ++i) {

@@ -48,6 +48,14 @@ void TestProcessStreamingAndCancel() {
     const ProcessResult aborted = RunProcessStreaming({bin, "interface", "--version"}, {}, cancelled_ctrl);
     Check(aborted.cancelled && aborted.exit_code < 0,
           "RunProcessStreaming respects pre-cancelled ActiveProcessControl");
+
+    const CommandOutcome doc = XlingsClient{bin}.RunDoctor(false, false, false, false);
+    Check(doc.ok && !doc.status_message.empty(),
+          "Live quick doctor completes cleanly even when findings exist");
+
+    const CommandOutcome bad = XlingsClient{bin}.RunCli({"self", "doctor", "--nonexistent-flag"});
+    Check(!bad.ok && bad.exit_code == 2 && bad.error_message.find("unknown option") != std::string::npos,
+          "Live RunCli surfaces unknown option error instead of generic exit code");
 }
 
 void TestProcessStreamingExceptionSafety() {
@@ -871,6 +879,66 @@ observe = "standard"
     }
 }
 
+void TestCliCommandFormatAndLocalLogFiles() {
+    Check(FormatCliCommandLine({"/home/farna/.xlings/bin/xlings", "self", "doctor", "--yes"}) ==
+              "xlings self doctor --yes",
+          "FormatCliCommandLine strips executable directory to basename");
+    Check(FormatCliCommandLine({"xlings", "script", "/tmp/my script.lua", ""}) ==
+              "xlings script \"/tmp/my script.lua\" \"\"",
+          "FormatCliCommandLine quotes arguments with whitespace and empty strings");
+
+    std::error_code ec;
+    const auto temp_base = mcpplibs::os::dirs::temp().empty()
+                               ? std::filesystem::temp_directory_path(ec)
+                               : mcpplibs::os::dirs::temp();
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto logs_dir = temp_base / ("hxl-logs-test-" + std::to_string(stamp));
+    std::filesystem::remove_all(logs_dir, ec);
+    std::filesystem::create_directories(logs_dir / "hooks", ec);
+
+    const auto hook_log = logs_dir / "hooks" / "a.install.log";
+    const auto ndjson_log = logs_dir / "upgrade.ndjson";
+    const auto ignored_bin = logs_dir / "payload.bin";
+    {
+        std::ofstream f(hook_log, std::ios::binary);
+        for (int i = 0; i < 400; ++i) {
+            f << "line " << i << " installing hook payload output\n";
+        }
+    }
+    {
+        std::ofstream f(ndjson_log, std::ios::binary);
+        f << "{\"ok\":true}\n";
+    }
+    {
+        std::ofstream f(ignored_bin, std::ios::binary);
+        f << "binary";
+    }
+
+    const auto listed = ListXlingsLogFiles(logs_dir, 20);
+    Check(listed.size() == 2, "ListXlingsLogFiles includes supported log extensions and skips .bin");
+    bool saw_hook = false;
+    bool saw_ndjson = false;
+    for (const auto& entry : listed) {
+        if (entry.relative_path == "hooks/a.install.log") saw_hook = true;
+        if (entry.relative_path == "upgrade.ndjson") saw_ndjson = true;
+    }
+    Check(saw_hook && saw_ndjson, "ListXlingsLogFiles returns relative paths inside nested logs dir");
+
+    const std::string tail = ReadXlingsLogFileTail(hook_log, 1024);
+    Check(tail.starts_with("[文件共 ") && tail.find("line 399 installing hook payload output") != std::string::npos,
+          "ReadXlingsLogFileTail trims oversized files cleanly to tail");
+
+    std::filesystem::remove_all(logs_dir, ec);
+
+    const std::string bin = ResolveXlingsBinary();
+    const XlingsClient client{bin};
+    const auto logs = client.QuerySelfLog(1);
+    if (!logs.empty() && !logs[0].trace.empty()) {
+        const std::string trace_detail = client.QuerySelfLogTrace(logs[0].trace);
+        Check(!trace_detail.empty(), "Live QuerySelfLogTrace returns non-empty trace output");
+    }
+}
+
 int main() {
     TestProcessStreamingAndCancel();
     TestProcessStreamingExceptionSafety();
@@ -881,6 +949,7 @@ int main() {
     TestAppUpdaterParsingSha256AndSelection();
     TestSingleInstanceGuard();
     TestLubanParsersAndStackEngine();
+    TestCliCommandFormatAndLocalLogFiles();
 
     if (failures == 0) {
         std::println("All runtime and Luban integration tests passed.");

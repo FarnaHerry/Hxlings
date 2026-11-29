@@ -242,6 +242,16 @@ struct SelfLogEntry {
     bool operator==(const SelfLogEntry&) const = default;
 };
 
+struct XlingsLogFileEntry {
+    std::string name;
+    std::string relative_path;
+    std::string full_path;
+    std::uint64_t size_bytes = 0;
+    std::int64_t modified_epoch = 0;
+
+    bool operator==(const XlingsLogFileEntry&) const = default;
+};
+
 struct RemovePlanItem {
     std::string version;
     std::uint64_t bytes = 0;
@@ -327,11 +337,24 @@ struct NdjsonEvent {
 struct CommandOutcome {
     bool ok = false;
     int exit_code = -1;
+    std::string status_message;
     std::string error_message;
     std::string raw_output;
     std::vector<NdjsonEvent> events;
 
     bool operator==(const CommandOutcome&) const = default;
+};
+
+struct DoctorReportSummary {
+    bool has_report = false;
+    bool has_cli_error = false;
+    std::size_t issue_count = 0;
+    std::size_t planned_actions = 0;
+    std::string first_error;
+    std::string first_finding;
+    std::string hint;
+
+    bool operator==(const DoctorReportSummary&) const = default;
 };
 
 struct SearchOutcome {

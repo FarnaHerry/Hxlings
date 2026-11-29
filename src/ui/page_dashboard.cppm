@@ -15,6 +15,67 @@ using namespace huxerui;
 export namespace hxlings {
 
 [[huxerui::composable]]
+View SelfLogTraceDialogContent(
+    DialogContext ctx,
+    std::shared_ptr<XlingsStore> store,
+    ToastHandle toast,
+    SelfLogEntry entry
+) {
+    const ThemeSpec& theme = UseTheme();
+    const StatusPalette sp = ResolveStatusPalette(theme);
+    const auto clipboard = UseApplication().Clipboard();
+    const std::string& detail = store->self_log_trace_detail.Get();
+    const bool loading = store->loading_self_log_trace.Get();
+    const bool ok = entry.exit_code == 0;
+
+    View meta = Flow {
+        StatusBadge(
+            ok ? std::string("exit 0") : ("exit " + std::to_string(entry.exit_code)),
+            ok ? sp.success : sp.danger,
+            ok ? sp.success_bg : sp.danger_bg
+        ),
+        StatusBadge("Trace: " + entry.trace, sp.info, sp.info_bg),
+        StatusBadge(FormatLocalTimestamp(entry.started), theme.colors.on_surface_variant, sp.muted_bg),
+    }.With(Spacing(8.0F));
+
+    View content_view = loading
+        ? View(Row {
+              InlineSpinner(16.0F, theme.colors.primary),
+              Text("正在读取 xlings self log 详情...", TextRole::Body)
+                  .Style(TextStyle{.foreground = theme.colors.on_surface_variant}),
+          }.With(Spacing(10.0F), CrossAlign(CrossAxisAlignment::Center), Padding(EdgeInsets::Symmetric(4.0F, 16.0F))))
+        : CodeBox(detail, 120.0F, 220.0F);
+
+    View body = Column {
+        std::move(meta),
+        KeyValueRow("命令", entry.command, false, true),
+        std::move(content_view),
+    }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
+
+    View actions = Row {
+        Spacer{}.With(Grow(1.0F)),
+        ActionButton(
+            "复制详情",
+            ButtonTone::Ghost,
+            [detail, clipboard, toast] {
+                if (clipboard && clipboard->SupportsSynchronousText() && clipboard->WriteText(detail)) {
+                    toast.Show("已复制 trace 日志详情");
+                } else {
+                    toast.Show("复制到剪贴板失败");
+                }
+            },
+            !loading && !detail.empty(),
+            icons::CopyIcon(),
+            true
+        ),
+        ActionButton("关闭", ButtonTone::Primary, [ctx] { ctx.Dismiss(); }, true, std::nullopt, true),
+    }.With(Spacing(10.0F));
+
+    return DialogCardShell("操作日志详情 (xlings self log)", std::move(body), std::move(actions), 620.0F)
+        .Key("selflog-trace-dialog");
+}
+
+[[huxerui::composable]]
 View DashboardPage() {
     const auto store = UseService<XlingsStore>();
     const TaskScope tasks = UseApplicationTaskScope();
@@ -279,7 +340,11 @@ View DashboardPage() {
                                     "将运行 `xlings self doctor --fix --yes --agent` 修复所有 SubOS 的绑定问题。",
                                     "执行修复",
                                     "取消",
-                                    [store, tasks, toast] { store->RunDoctorAsync(tasks, toast, true, true, false, false); },
+                                    [store, tasks, toast] {
+                                        store->RunDoctorAsync(tasks, toast, true, true, false, false);
+                                        store->settings_tab = 2;
+                                        store->active_nav = 6;
+                                    },
                                     {}
                                 );
                             },
@@ -330,6 +395,19 @@ View DashboardPage() {
                     .With(Grow(1.0F)),
                 Text(FormatLocalTimestamp(entry.started), TextRole::Label)
                     .Style(TextStyle{.font = Font::Monospace(11.5F), .foreground = theme.colors.on_surface_variant}),
+                ActionButton(
+                    "详情",
+                    ButtonTone::Ghost,
+                    [store, tasks, toast, dialog, entry] {
+                        store->LoadSelfLogTrace(tasks, entry.trace);
+                        dialog.Show([store, toast, entry](DialogContext ctx) {
+                            return SelfLogTraceDialogContent(ctx, store, toast, entry);
+                        });
+                    },
+                    !entry.trace.empty(),
+                    std::nullopt,
+                    true
+                ).Key("selflog-detail-" + std::to_string(i)),
             }.With(
                 Padding(EdgeInsets::Symmetric(10.0F, 7.0F)),
                 Spacing(10.0F),
@@ -365,7 +443,8 @@ View DashboardPage() {
             CrossAlign(CrossAxisAlignment::Stretch)
         )
     ).ScrollAxis(Axis::Vertical)
-        .With(Grow(1.0F), ScrollBar{});
+        .With(Grow(1.0F), ScrollBar{})
+        .Key("dashboard-scroll");
 }
 
 } // namespace hxlings

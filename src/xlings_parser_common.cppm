@@ -281,6 +281,61 @@ std::size_t MatchIsoTimestampPrefixEnd(std::string_view sv, std::size_t start) {
     return 0;
 }
 
+std::string TruncateUtf8(std::string_view sv, std::size_t max_bytes) {
+    std::string trimmed = TrimCopy(sv);
+    if (trimmed.size() <= max_bytes) return trimmed;
+    std::size_t cut = max_bytes;
+    while (cut > 0 && (static_cast<unsigned char>(trimmed[cut]) & 0xC0u) == 0x80u) {
+        --cut;
+    }
+    trimmed.resize(cut);
+    trimmed += "...";
+    return trimmed;
+}
+
+bool StartsWithAsciiIcase(std::string_view sv, std::string_view prefix) {
+    if (sv.size() < prefix.size()) return false;
+    auto lower = [](unsigned char ch) -> unsigned char {
+        return (ch >= 'A' && ch <= 'Z') ? static_cast<unsigned char>(ch - 'A' + 'a') : ch;
+    };
+    for (std::size_t i = 0; i < prefix.size(); ++i) {
+        if (lower(static_cast<unsigned char>(sv[i])) != lower(static_cast<unsigned char>(prefix[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ContainsAsciiIcase(std::string_view sv, std::string_view needle) {
+    if (needle.empty()) return true;
+    if (sv.size() < needle.size()) return false;
+    for (std::size_t i = 0; i <= sv.size() - needle.size(); ++i) {
+        if (StartsWithAsciiIcase(sv.substr(i), needle)) return true;
+    }
+    return false;
+}
+
+template <class Fn>
+void ForEachTrimmedLine(std::string_view raw, Fn&& fn) {
+    std::size_t start = 0;
+    while (start < raw.size()) {
+        const std::size_t nl = raw.find('\n', start);
+        const std::size_t end = (nl == std::string_view::npos) ? raw.size() : nl;
+        const std::string line = TrimCopy(raw.substr(start, end - start));
+        if (!line.empty()) fn(line);
+        if (nl == std::string_view::npos) break;
+        start = nl + 1;
+    }
+}
+
+bool IsTier1ErrorLine(std::string_view line) {
+    if (StartsWithAsciiIcase(line, "[error]") || StartsWithAsciiIcase(line, "error:")) return true;
+    if (ContainsAsciiIcase(line, "refused:") || ContainsAsciiIcase(line, "failed (exit")) return true;
+    return StartsWithAsciiIcase(line, "[xlings:") &&
+           (ContainsAsciiIcase(line, "refused") || ContainsAsciiIcase(line, "not found") ||
+            ContainsAsciiIcase(line, "error") || ContainsAsciiIcase(line, "failed"));
+}
+
 } // namespace hxlings::parser_detail
 
 
@@ -537,6 +592,151 @@ std::string FormatTimestampsInText(std::string_view text) {
         ++i;
     }
     return out;
+}
+
+std::string ExtractCliErrorSummary(std::string_view raw_output) {
+    std::string tier1;
+    std::string tier2;
+    std::string tier3;
+    parser_detail::ForEachTrimmedLine(raw_output, [&](const std::string& line) {
+        if (tier1.empty() && parser_detail::IsTier1ErrorLine(line)) {
+            tier1 = line;
+        } else if (tier2.empty() &&
+                   (line.starts_with("\xe2\x9c\x97") || parser_detail::StartsWithAsciiIcase(line, "[fail]") ||
+                    parser_detail::StartsWithAsciiIcase(line, "[warn]"))) {
+            tier2 = line;
+        } else if (tier3.empty() &&
+                   (parser_detail::StartsWithAsciiIcase(line, "hint:") ||
+                    parser_detail::StartsWithAsciiIcase(line, "\xe2\x96\xb8 hint"))) {
+            tier3 = line;
+        }
+    });
+    if (!tier1.empty()) return parser_detail::TruncateUtf8(tier1, 220);
+    if (!tier2.empty()) return parser_detail::TruncateUtf8(tier2, 220);
+    if (!tier3.empty()) return parser_detail::TruncateUtf8(tier3, 220);
+    return {};
+}
+
+DoctorReportSummary ParseDoctorOutput(std::string_view raw_output) {
+    DoctorReportSummary summary;
+    parser_detail::ForEachTrimmedLine(raw_output, [&](const std::string& line) {
+        if (parser_detail::ContainsAsciiIcase(line, "xlings self doctor") ||
+            parser_detail::StartsWithAsciiIcase(line, "deep audit") ||
+            parser_detail::StartsWithAsciiIcase(line, "isolation on this host") ||
+            parser_detail::StartsWithAsciiIcase(line, "dry run:") ||
+            parser_detail::StartsWithAsciiIcase(line, "[doctor]") ||
+            line.starts_with("\xe2\x9c\x97")) {
+            summary.has_report = true;
+        }
+        if (parser_detail::StartsWithAsciiIcase(line, "[error] unknown option") ||
+            parser_detail::StartsWithAsciiIcase(line, "[error] invalid") ||
+            parser_detail::StartsWithAsciiIcase(line, "[error] unknown command")) {
+            summary.has_cli_error = true;
+        }
+        if (line.starts_with("\xe2\x9c\x97")) {
+            ++summary.issue_count;
+            if (summary.first_finding.empty()) {
+                summary.first_finding = parser_detail::TruncateUtf8(
+                    parser_detail::TrimCopy(std::string_view(line).substr(3)), 200
+                );
+            }
+        } else if (parser_detail::StartsWithAsciiIcase(line, "[warn]") ||
+                   parser_detail::StartsWithAsciiIcase(line, "[fail]")) {
+            ++summary.issue_count;
+            if (summary.first_finding.empty()) {
+                summary.first_finding = parser_detail::TruncateUtf8(line, 200);
+            }
+        }
+        if (summary.first_error.empty() && parser_detail::IsTier1ErrorLine(line)) {
+            summary.first_error = parser_detail::TruncateUtf8(line, 200);
+        }
+        if (parser_detail::StartsWithAsciiIcase(line, "dry run:")) {
+            std::size_t pos = 8;
+            while (pos < line.size() && (line[pos] < '0' || line[pos] > '9')) ++pos;
+            std::size_t val = 0;
+            bool any_digit = false;
+            while (pos < line.size() && line[pos] >= '0' && line[pos] <= '9') {
+                any_digit = true;
+                val = val * 10 + static_cast<std::size_t>(line[pos] - '0');
+                ++pos;
+            }
+            if (any_digit) summary.planned_actions = val;
+        }
+        if (parser_detail::StartsWithAsciiIcase(line, "hint:") ||
+            parser_detail::StartsWithAsciiIcase(line, "\xe2\x96\xb8 hint")) {
+            summary.hint = parser_detail::TruncateUtf8(line, 200);
+        }
+    });
+    if (!summary.has_report && !summary.first_error.empty()) {
+        summary.has_cli_error = true;
+    }
+    return summary;
+}
+
+CommandOutcome FinalizeDoctorOutcome(CommandOutcome outcome, bool fix, bool dry_run, bool cancelled) {
+    if (cancelled) {
+        outcome.ok = false;
+        if (outcome.error_message.empty()) outcome.error_message = "Cancelled";
+        return outcome;
+    }
+
+    const DoctorReportSummary summary = ParseDoctorOutput(outcome.raw_output);
+    if (outcome.exit_code == 0) {
+        outcome.ok = true;
+        outcome.error_message.clear();
+        outcome.status_message = (fix && !dry_run)
+            ? "修复完成，环境正常"
+            : (fix && dry_run) ? "预演完成，当前无需修复" : "诊断通过，未发现异常";
+        return outcome;
+    }
+
+    if (outcome.exit_code == 1 && summary.has_report && !summary.has_cli_error) {
+        if (!fix || dry_run) {
+            outcome.ok = true;
+            outcome.error_message.clear();
+            const std::size_t n = std::max<std::size_t>(1, summary.issue_count);
+            if (fix && dry_run) {
+                if (summary.planned_actions > 0) {
+                    outcome.status_message = "预演完成：计划 " + std::to_string(summary.planned_actions) +
+                                             " 项修复，发现 " + std::to_string(n) + " 项异常";
+                } else {
+                    outcome.status_message = "预演完成：发现 " + std::to_string(n) + " 项异常，请查看诊断输出";
+                }
+            } else if (!summary.first_finding.empty()) {
+                outcome.status_message = "诊断完成：发现 " + std::to_string(n) + " 项异常（" +
+                                         parser_detail::TruncateUtf8(summary.first_finding, 120) + "）";
+            } else {
+                outcome.status_message = "诊断完成：发现 " + std::to_string(n) + " 项待处理问题，请查看诊断输出";
+            }
+            return outcome;
+        }
+
+        outcome.ok = false;
+        if (!summary.first_error.empty()) {
+            outcome.error_message = "修复未完成：" + summary.first_error;
+        } else if (!summary.first_finding.empty()) {
+            outcome.error_message = "修复未完成（仍有 " +
+                                    std::to_string(std::max<std::size_t>(1, summary.issue_count)) +
+                                    " 项未解决）：" + summary.first_finding;
+        } else if (!summary.hint.empty()) {
+            outcome.error_message = "修复未完成：" + summary.hint;
+        } else {
+            outcome.error_message = "修复未完成，仍有未解决的诊断项，请查看诊断输出";
+        }
+        return outcome;
+    }
+
+    outcome.ok = false;
+    if (outcome.error_message.empty() || outcome.error_message.starts_with("Command exited with code ")) {
+        if (!summary.first_error.empty()) {
+            outcome.error_message = summary.first_error;
+        } else if (const std::string detail = ExtractCliErrorSummary(outcome.raw_output); !detail.empty()) {
+            outcome.error_message = detail;
+        } else if (outcome.error_message.empty()) {
+            outcome.error_message = "Command exited with code " + std::to_string(outcome.exit_code);
+        }
+    }
+    return outcome;
 }
 
 } // namespace hxlings

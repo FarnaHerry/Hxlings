@@ -730,4 +730,119 @@ View AppUpdateSection(
         .Key("settings-app-update-box");
 }
 
+[[huxerui::composable]]
+View XlingsLogsCard(
+    std::shared_ptr<XlingsStore> store,
+    TaskScope tasks,
+    ToastHandle toast
+) {
+    const ThemeSpec& theme = UseTheme();
+    const StatusPalette sp = ResolveStatusPalette(theme);
+    const auto clipboard = UseApplication().Clipboard();
+
+    const std::string& logs_dir = store->xlings_logs_dir.Get();
+    const auto& files = store->xlings_log_files.Get();
+    const bool loading_logs = store->loading_xlings_logs.Get();
+    const std::string& selected_path = store->selected_xlings_log_path.Get();
+    const std::string& content = store->selected_xlings_log_content.Get();
+    const bool loading_content = store->loading_xlings_log_content.Get();
+
+    const std::string subtitle = logs_dir.empty()
+                                     ? std::string("查看 xlings 钩子安装日志与操作流水文件")
+                                     : ("目录: " + logs_dir + "（共 " + std::to_string(files.size()) + " 个近期文件）");
+
+    std::vector<View> file_rows;
+    file_rows.reserve(files.size());
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        const auto& f = files[i];
+        const bool selected = (f.full_path == selected_path);
+        const std::string ts = f.modified_epoch > 0
+                                   ? FormatLocalTimestamp(std::to_string(f.modified_epoch))
+                                   : std::string("—");
+        file_rows.push_back(
+            Row {
+                Text(f.relative_path.empty() ? f.name : f.relative_path, TextRole::Label)
+                    .Style(TextStyle{
+                        .font = Font::Monospace(12.0F).WithWeight(selected ? FontWeight::SemiBold : FontWeight::Regular),
+                        .foreground = selected ? theme.colors.primary : theme.colors.on_surface,
+                    })
+                    .With(Grow(1.0F)),
+                Text(FormatBytes(f.size_bytes), TextRole::Label)
+                    .Style(TextStyle{.font = Font::Monospace(11.5F), .foreground = theme.colors.on_surface_variant}),
+                Text(ts, TextRole::Label)
+                    .Style(TextStyle{.font = Font::Monospace(11.5F), .foreground = theme.colors.on_surface_variant}),
+            }.With(
+                Padding(EdgeInsets::Symmetric(10.0F, 7.0F)),
+                Spacing(10.0F),
+                Background(selected ? theme.colors.primary_container : sp.card_elevated_bg),
+                Border{selected ? WithAlpha(theme.colors.primary, 0.45F) : sp.border_soft, 1.0F},
+                CornerRadius(8.0F),
+                Indication{
+                    .hover = IndicationLayer{.fill = sp.hover_subtle},
+                    .press = IndicationLayer{.fill = sp.press_subtle},
+                },
+                Focusable(true),
+                PointerCursor(PointerCursorKind::Hand),
+                CrossAlign(CrossAxisAlignment::Center)
+            )
+            .OnClick([store, tasks, path = f.full_path] { store->SelectXlingsLogFile(tasks, path); })
+            .Key("xlog-" + std::to_string(i))
+        );
+    }
+
+    View file_list_view = file_rows.empty()
+        ? Text("暂无 xlings 本地日志文件（点击右上角刷新日志）", TextRole::Body)
+              .Style(TextStyle{.foreground = theme.colors.on_surface_variant})
+        : View(
+              ScrollView(
+                  Column(std::move(file_rows)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch))
+              ).ScrollAxis(Axis::Vertical)
+                  .With(Frame{.height = 148.0F}, ScrollBar{})
+          );
+
+    return Card(
+        Column {
+            SectionHeader(
+                "xlings 本地日志 (~/.xlings/logs)",
+                subtitle,
+                RefreshButton(
+                    "刷新日志",
+                    [store, tasks] { store->RefreshXlingsLogs(tasks, true); },
+                    loading_logs
+                ).Key("settings-refresh-logs-btn")
+            ),
+            Flow {
+                ActionButton(
+                    "打开日志目录",
+                    ButtonTone::Secondary,
+                    [store, toast] {
+                        if (!store->OpenXlingsLogsDir()) {
+                            toast.Show("未找到 xlings 日志目录");
+                        }
+                    },
+                    true,
+                    icons::ExternalLinkIcon(),
+                    true
+                ).Key("settings-open-logs-dir"),
+                ActionButton(
+                    "复制当前日志",
+                    ButtonTone::Ghost,
+                    [content, clipboard, toast] {
+                        if (clipboard && clipboard->SupportsSynchronousText() && clipboard->WriteText(content)) {
+                            toast.Show("已复制日志文件内容");
+                        } else {
+                            toast.Show("复制到剪贴板失败");
+                        }
+                    },
+                    !loading_content && !content.empty(),
+                    icons::CopyIcon(),
+                    true
+                ),
+            }.With(Spacing(8.0F)),
+            std::move(file_list_view),
+            CodeBox(loading_content ? std::string("正在读取日志文件...") : content, 130.0F, 250.0F),
+        }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch))
+    ).Key("settings-xlings-logs-card");
+}
+
 } // namespace hxlings

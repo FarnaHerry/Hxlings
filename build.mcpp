@@ -60,6 +60,23 @@ void configure_linux_glibc_compat() {
     mcpp::link_flag("-Wl,--wrap=remainder");
 }
 
+void configure_linux_xpkg_runtime_closure() {
+    if (std::string_view(mcpp::target_os()) != "linux") {
+        return;
+    }
+    for (const char* pkg : {"glib", "fontconfig"}) {
+        const std::string root = mcpp::xpkg_dir("xim", pkg);
+        if (root.empty()) continue;
+        const std::filesystem::path lib_dir = std::filesystem::path(root) / "lib";
+        std::error_code ec;
+        if (!std::filesystem::is_directory(lib_dir, ec)) continue;
+        const std::string dir = lib_dir.string();
+        mcpp::link_search(dir.c_str());
+        const std::string rpath_flag = "-Wl,-rpath," + dir;
+        mcpp::link_flag(rpath_flag.c_str());
+    }
+}
+
 std::string shell_quote_single(std::string_view text) {
     std::string out;
     out.reserve(text.size() + 4);
@@ -510,6 +527,7 @@ int main() {
     const bool is_windows = target_os == "windows";
     if (!is_macos && !is_windows) {
         configure_linux_glibc_compat();
+        configure_linux_xpkg_runtime_closure();
         patch_linux_self_contained_launcher();
     }
     const bool configured = (is_macos || is_windows)

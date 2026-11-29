@@ -689,6 +689,9 @@ public:
         cmd.reserve(1 + sub_args.size());
         cmd.push_back(binary_path_);
         cmd.insert(cmd.end(), sub_args.begin(), sub_args.end());
+        if (on_event) {
+            on_event(NdjsonEvent{.kind = "raw", .message = "$ " + FormatCliCommandLine(cmd)});
+        }
 
         const ProcessResult proc = RunProcessStreaming(
             cmd,

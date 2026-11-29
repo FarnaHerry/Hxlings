@@ -40,6 +40,9 @@ public:
             cmd.emplace_back("--args");
             cmd.push_back(args_json.dump());
         }
+        if (on_event) {
+            on_event(NdjsonEvent{.kind = "raw", .message = "$ " + FormatCliCommandLine(cmd)});
+        }
 
         CommandOutcome outcome;
         const ProcessResult proc = RunProcessStreaming(
@@ -80,6 +83,7 @@ public:
         cmd.reserve(1 + sub_args.size());
         cmd.push_back(binary_path_);
         cmd.insert(cmd.end(), sub_args.begin(), sub_args.end());
+        if (on_line) on_line("$ " + FormatCliCommandLine(cmd));
 
         CommandOutcome outcome;
         const ProcessResult proc = RunProcessStreaming(
@@ -100,7 +104,14 @@ public:
         outcome.error_message = proc.error_message;
         outcome.ok = !proc.cancelled && proc.exit_code == 0;
         if (!outcome.ok && outcome.error_message.empty()) {
-            outcome.error_message = proc.cancelled ? "Cancelled" : ("Command exited with code " + std::to_string(outcome.exit_code));
+            if (proc.cancelled) {
+                outcome.error_message = "Cancelled";
+            } else {
+                const std::string detail = ExtractCliErrorSummary(outcome.raw_output);
+                outcome.error_message = detail.empty()
+                    ? ("Command exited with code " + std::to_string(outcome.exit_code))
+                    : detail;
+            }
         }
         return outcome;
     }
@@ -228,6 +239,12 @@ public:
             entries.resize(static_cast<std::size_t>(limit));
         }
         return entries;
+    }
+
+    std::string QuerySelfLogTrace(std::string_view trace) const {
+        if (trace.empty()) return {};
+        const CommandOutcome out = RunCli({"self", "log", std::string(trace)});
+        return !out.raw_output.empty() ? out.raw_output : out.error_message;
     }
 
     CommandOutcome InstallPackages(
@@ -488,7 +505,10 @@ public:
         if (fix) args.emplace_back("--fix");
         if (dry_run) args.emplace_back("--dry-run");
         if (isolation) args.emplace_back("--isolation");
-        return RunCli(args, std::move(on_line), std::move(control));
+        const auto ctrl_ref = control;
+        CommandOutcome out = RunCli(args, std::move(on_line), std::move(control));
+        const bool cancelled = ctrl_ref && ctrl_ref->cancel_requested.load(std::memory_order_acquire);
+        return FinalizeDoctorOutcome(std::move(out), fix, dry_run, cancelled);
     }
 
     CommandOutcome RunSelfClean(

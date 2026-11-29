@@ -184,6 +184,16 @@ public:
     State<bool> profiles_loaded{false};
     State<std::string> doctor_output{std::string{}};
     State<std::string> clean_output{std::string{}};
+    State<std::string> self_log_trace_id{std::string{}};
+    State<std::string> self_log_trace_detail{std::string{}};
+    State<bool> loading_self_log_trace{false};
+    State<std::string> xlings_logs_dir{std::string{}};
+    State<std::vector<XlingsLogFileEntry>> xlings_log_files{std::vector<XlingsLogFileEntry>{}};
+    State<bool> loading_xlings_logs{false};
+    State<bool> xlings_logs_loaded{false};
+    State<std::string> selected_xlings_log_path{std::string{}};
+    State<std::string> selected_xlings_log_content{std::string{}};
+    State<bool> loading_xlings_log_content{false};
     State<std::string> last_opened_url{std::string{}};
     State<SubosStatusSnapshot> selected_subos_status{SubosStatusSnapshot{}};
     State<SubosPolicySnapshot> selected_subos_policy{SubosPolicySnapshot{}};
@@ -482,13 +492,19 @@ public:
 
             if (outcome.ok) {
                 self->task_last_failed = false;
-                self->task_last_status = "完成: " + title;
-                self->AppendConsoleLine("[完成] " + title);
-                self->ShowToastSafe("完成: " + title, toast);
+                const std::string done_msg = outcome.status_message.empty()
+                    ? ("完成: " + title)
+                    : (title + " — " + outcome.status_message);
+                self->task_last_status = done_msg;
+                self->AppendConsoleLine("[完成] " + done_msg);
+                self->ShowToastSafe(done_msg, toast);
             } else {
                 self->task_last_failed = true;
                 self->task_last_status = "失败: " + title + " — " + outcome.error_message;
                 self->AppendConsoleLine("[失败] " + outcome.error_message);
+                if (!self->skip_initial_refresh) {
+                    self->console_expanded = true;
+                }
                 self->ShowToastSafe("失败: " + outcome.error_message, toast);
             }
             self->NotifyTrayStateChanged();
@@ -763,6 +779,14 @@ public:
 
     void RollbackProfileAsync(TaskScope tasks, ToastHandle toast, std::string generation);
 
+    void LoadSelfLogTrace(TaskScope tasks, std::string trace);
+
+    void RefreshXlingsLogs(TaskScope tasks, bool force = false);
+
+    void SelectXlingsLogFile(TaskScope tasks, std::string full_path);
+
+    bool OpenXlingsLogsDir();
+
 private:
     struct RemovalStep {
         std::string target;
@@ -880,6 +904,9 @@ private:
     TaskHandle remove_plan_task_;
     TaskHandle subos_detail_task_;
     TaskHandle luban_detail_task_;
+    TaskHandle self_log_trace_task_;
+    TaskHandle xlings_logs_task_;
+    TaskHandle xlings_log_content_task_;
     TaskHandle active_operation_task_;
     TaskHandle app_update_task_;
     std::filesystem::path active_update_part_path_;
