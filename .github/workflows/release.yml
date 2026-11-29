@@ -124,17 +124,3 @@ jobs:
               "${note_args[@]}" \
               release/*
           fi
-
-  publish-linux-repo:
-    name: Publish Linux RPM/APT repository (GitHub Pages)
-    needs: [publish]
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/publish-linux-repo.yml
-    with:
-      tag: ${{ github.ref_name }}
-      pkg_name: hxlings
-      display_name: Hxlings
-    secrets: inherit

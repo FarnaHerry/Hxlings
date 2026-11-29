@@ -58,8 +58,8 @@ file resources/images/hxlings.png resources/images/tray_icon.png platform/window
    tar -tzf /tmp/hxlings-check.tar.gz | grep -E 'resources\.bin|app/images/(hxlings|tray_icon)\.png|ld-linux-x86-64\.so\.2'
    rm -f /tmp/hxlings-check.tar.gz
    ```
-   - `.github/workflows/release.yml` 由 `v*` Tag 触发并校验全部 9 个平台产物 + 生成 `SHA256SUMS.txt`，自动附加 Linux 软件源与 macOS Ad-hoc Gatekeeper 放行说明；发版全流程与 Release 后同步 `Casks/hxlings.rb` 见第 4 节。切勿强制改写既有已发布 Tag。
-   - 发版后自动调用 `.github/workflows/publish-linux-repo.yml`（通过 `scripts/build-linux-repo.sh` 使用项目专属 `GPG_PRIVATE_KEY` Secret 对 `.rpm`/`.deb` 及元数据签名，搭配 `docs/site/index.html`、`scripts/setup-repo.sh` 与 `resources/images/hxlings.png` 部署到 GitHub Pages）。
+   - `.github/workflows/release.yml` 由 `v*` Tag 触发，负责三端构建、校验全部 9 个平台产物、生成 `SHA256SUMS.txt` 并创建/更新 GitHub Release（自动附加 Linux 软件源与 macOS Ad-hoc Gatekeeper 放行说明）；发版全流程与 Release 后同步 `Casks/hxlings.rb` 见第 4 节。切勿强制改写既有已发布 Tag。
+   - `.github/workflows/publish-linux-repo.yml` 为独立工作流，在默认分支 `main` 上下文运行（通过 `workflow_run` 监听 `Release` 成功完成、`push` 监听源站/脚本变更，或 `workflow_dispatch` 手动指定 `tag`），使用 `scripts/build-linux-repo.sh` 与项目专属 `GPG_PRIVATE_KEY` Secret 对 `.rpm`/`.deb` 及元数据签名，搭配 `docs/site/index.html`、`scripts/setup-repo.sh` 与 `resources/images/hxlings.png` 部署到 GitHub Pages。
 
 ## 4. 发版标准流程（含 Release 后同步 Homebrew Cask）
 
@@ -74,7 +74,7 @@ file resources/images/hxlings.png resources/images/tray_icon.png platform/window
      git tag -a vX.Y.Z -m "Hxlings vX.Y.Z" HEAD
      git push origin refs/tags/vX.Y.Z
      ```
-   - 确认 `.github/workflows/release.yml` 全部任务成功：三端构建打包、`Publish GitHub release`（生成全部 9 个平台包及 `SHA256SUMS.txt`）与 `publish-linux-repo`（部署至 GitHub Pages；若环境策略拦截需确认仓库 `github-pages` Environment 已配置 `v*` tag 部署规则）。
+   - 确认 `.github/workflows/release.yml` 全部任务成功：三端构建打包与 `Publish GitHub release`（生成全部 9 个平台包及 `SHA256SUMS.txt`）；完成后确认由 `workflow_run` 自动在 `main` 触发的 `.github/workflows/publish-linux-repo.yml` 成功部署 Linux RPM/APT 源至 GitHub Pages。
    - 禁止覆盖或强推已经生成公开 GitHub Release 的既有 Tag。
 3. **Release 完成后强制同步 `Casks/hxlings.rb`（不可遗漏）**：
    - 从已发布的 GitHub Release 拉取 `SHA256SUMS.txt`，提取 `hxlings-X.Y.Z-macos-arm64.dmg` 的真实 `sha256`：
