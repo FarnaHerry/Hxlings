@@ -680,6 +680,34 @@ void TestDoctorOutcomeAndCliErrorSummary() {
         }
         Check(valid_utf8, "ExtractCliErrorSummary truncation respects UTF-8 boundaries");
     }
+
+    // 10. Warning glyph (⚠) and alert-prefixed (! ✗) findings in doctor report
+    {
+        CommandOutcome raw;
+        raw.exit_code = 1;
+        raw.error_message = "Command exited with code 1";
+        raw.raw_output =
+            "xlings self doctor\n"
+            "  ⚠ dangling sysroot link: lib/foo.so -> missing\n"
+            "  hint: run `xlings self doctor --fix` to repair\n";
+        const CommandOutcome out = FinalizeDoctorOutcome(raw, false, false, false);
+        Check(out.ok && out.error_message.empty() &&
+                  out.status_message.find("1") != std::string::npos &&
+                  out.status_message.find("dangling sysroot link") != std::string::npos,
+              "FinalizeDoctorOutcome handles warning glyph (⚠) findings cleanly");
+    }
+    {
+        CommandOutcome raw;
+        raw.exit_code = 1;
+        raw.error_message = "Command exited with code 1";
+        raw.raw_output =
+            "xlings self doctor\n"
+            "  ! ✗ broken payload: llvm@22.1.8 missing\n";
+        const CommandOutcome out = FinalizeDoctorOutcome(raw, false, false, false);
+        Check(out.ok && out.error_message.empty() &&
+                  out.status_message.find("broken payload") != std::string::npos,
+              "FinalizeDoctorOutcome handles alert-prefixed (! ✗) findings cleanly");
+    }
 }
 
 } // namespace

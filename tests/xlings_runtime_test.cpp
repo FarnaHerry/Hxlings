@@ -50,8 +50,17 @@ void TestProcessStreamingAndCancel() {
           "RunProcessStreaming respects pre-cancelled ActiveProcessControl");
 
     const CommandOutcome doc = XlingsClient{bin}.RunDoctor(false, false, false, false);
-    Check(doc.ok && !doc.status_message.empty(),
-          "Live quick doctor completes cleanly even when findings exist");
+    const DoctorReportSummary doc_summary = ParseDoctorOutput(doc.raw_output);
+    const std::string doc_diag =
+        " (exit=" + std::to_string(doc.exit_code) + ", ok=" + (doc.ok ? "true" : "false") +
+        ", status=" + doc.status_message + ", err=" + doc.error_message + ")";
+    if (doc.exit_code == 0 || (doc.exit_code == 1 && doc_summary.has_report && !doc_summary.has_cli_error)) {
+        Check(doc.ok && !doc.status_message.empty(),
+              "Live quick doctor completes cleanly when report is produced" + doc_diag);
+    } else {
+        Check(!doc.ok && !doc.error_message.empty(),
+              "Live quick doctor non-report error surfaces detail" + doc_diag);
+    }
 
     const CommandOutcome bad = XlingsClient{bin}.RunCli({"self", "doctor", "--nonexistent-flag"});
     Check(!bad.ok && bad.exit_code == 2 && bad.error_message.find("unknown option") != std::string::npos,

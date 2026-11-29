@@ -336,6 +336,15 @@ bool IsTier1ErrorLine(std::string_view line) {
             ContainsAsciiIcase(line, "error") || ContainsAsciiIcase(line, "failed"));
 }
 
+std::string_view StripAlertPrefix(std::string_view line) {
+    if (!line.starts_with("! ")) return line;
+    std::string_view rest = line.substr(2);
+    while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) {
+        rest.remove_prefix(1);
+    }
+    return rest;
+}
+
 } // namespace hxlings::parser_detail
 
 
@@ -599,12 +608,14 @@ std::string ExtractCliErrorSummary(std::string_view raw_output) {
     std::string tier2;
     std::string tier3;
     parser_detail::ForEachTrimmedLine(raw_output, [&](const std::string& line) {
+        const std::string_view effective = parser_detail::StripAlertPrefix(line);
         if (tier1.empty() && parser_detail::IsTier1ErrorLine(line)) {
             tier1 = line;
         } else if (tier2.empty() &&
-                   (line.starts_with("\xe2\x9c\x97") || parser_detail::StartsWithAsciiIcase(line, "[fail]") ||
-                    parser_detail::StartsWithAsciiIcase(line, "[warn]"))) {
-            tier2 = line;
+                   (effective.starts_with("\xe2\x9c\x97") || effective.starts_with("\xe2\x9a\xa0") ||
+                    parser_detail::StartsWithAsciiIcase(effective, "[fail]") ||
+                    parser_detail::StartsWithAsciiIcase(effective, "[warn]"))) {
+            tier2 = std::string(effective);
         } else if (tier3.empty() &&
                    (parser_detail::StartsWithAsciiIcase(line, "hint:") ||
                     parser_detail::StartsWithAsciiIcase(line, "\xe2\x96\xb8 hint"))) {
@@ -620,12 +631,15 @@ std::string ExtractCliErrorSummary(std::string_view raw_output) {
 DoctorReportSummary ParseDoctorOutput(std::string_view raw_output) {
     DoctorReportSummary summary;
     parser_detail::ForEachTrimmedLine(raw_output, [&](const std::string& line) {
+        const std::string_view effective = parser_detail::StripAlertPrefix(line);
         if (parser_detail::ContainsAsciiIcase(line, "xlings self doctor") ||
             parser_detail::StartsWithAsciiIcase(line, "deep audit") ||
             parser_detail::StartsWithAsciiIcase(line, "isolation on this host") ||
             parser_detail::StartsWithAsciiIcase(line, "dry run:") ||
             parser_detail::StartsWithAsciiIcase(line, "[doctor]") ||
-            line.starts_with("\xe2\x9c\x97")) {
+            effective.starts_with("\xe2\x9c\x97") ||
+            effective.starts_with("\xe2\x9a\xa0") ||
+            effective.starts_with("\xe2\x80\xa2 nothing to do")) {
             summary.has_report = true;
         }
         if (parser_detail::StartsWithAsciiIcase(line, "[error] unknown option") ||
@@ -633,18 +647,18 @@ DoctorReportSummary ParseDoctorOutput(std::string_view raw_output) {
             parser_detail::StartsWithAsciiIcase(line, "[error] unknown command")) {
             summary.has_cli_error = true;
         }
-        if (line.starts_with("\xe2\x9c\x97")) {
+        if (effective.starts_with("\xe2\x9c\x97") || effective.starts_with("\xe2\x9a\xa0")) {
             ++summary.issue_count;
             if (summary.first_finding.empty()) {
                 summary.first_finding = parser_detail::TruncateUtf8(
-                    parser_detail::TrimCopy(std::string_view(line).substr(3)), 200
+                    parser_detail::TrimCopy(effective.substr(3)), 200
                 );
             }
-        } else if (parser_detail::StartsWithAsciiIcase(line, "[warn]") ||
-                   parser_detail::StartsWithAsciiIcase(line, "[fail]")) {
+        } else if (parser_detail::StartsWithAsciiIcase(effective, "[warn]") ||
+                   parser_detail::StartsWithAsciiIcase(effective, "[fail]")) {
             ++summary.issue_count;
             if (summary.first_finding.empty()) {
-                summary.first_finding = parser_detail::TruncateUtf8(line, 200);
+                summary.first_finding = parser_detail::TruncateUtf8(effective, 200);
             }
         }
         if (summary.first_error.empty() && parser_detail::IsTier1ErrorLine(line)) {
