@@ -291,17 +291,20 @@ void XlingsStore::RefreshAll(TaskScope tasks) {
     if (nav == 4 || luban_loaded.Get()) {
         RefreshLuban(tasks, true);
     }
-    if (nav == 5 || indexes_loaded.Get()) {
+    if (nav == 5 || mcpp_loaded.Get()) {
+        RefreshMcpp(tasks, true);
+    }
+    if (nav == 6 || indexes_loaded.Get()) {
         RefreshIndexes(tasks, true);
     }
     if (nav == 3 && !selected_subos.Get().empty() && !loaded_subos_governance_name.Get().empty()) {
         LoadSubosGovernance(tasks, selected_subos.Get(), true);
     }
-    if ((nav == 6 && stab == 1) || xlings_config_loaded.Get()) {
+    if ((nav == 7 && stab == 1) || xlings_config_loaded.Get()) {
         RefreshXlingsConfig(tasks, true);
         RefreshConfigThemes(tasks, true);
     }
-    if ((nav == 6 && stab == 2) || profiles_loaded.Get()) {
+    if ((nav == 7 && stab == 2) || profiles_loaded.Get()) {
         RefreshProfiles(tasks, true);
         RefreshNetworkEndpoints(tasks, true);
     }

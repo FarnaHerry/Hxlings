@@ -24,6 +24,7 @@ import xlings.types;
 import xlings.parser;
 import hxlings.updater;
 import hxlings.luban.types;
+import hxlings.mcpp.types;
 
 using namespace huxerui;
 using namespace huxerui::testing;
@@ -199,20 +200,26 @@ void TestCrossPlatformShortcuts(AuditContext& ctx, UiTest& ui, const std::shared
     ui.PressKey(Key::Digit6, PrimaryModifier());
     ui.Pump();
     if (store->active_nav.Get() != 5) {
-        ctx.Flag("Shortcuts", "Primary+6 did not switch to Indexes page");
+        ctx.Flag("Shortcuts", "Primary+6 did not switch to mcpp page");
     }
 
     ui.PressKey(Key::Digit7, PrimaryModifier());
     ui.Pump();
     if (store->active_nav.Get() != 6) {
-        ctx.Flag("Shortcuts", "Primary+7 did not switch to Settings page");
+        ctx.Flag("Shortcuts", "Primary+7 did not switch to Indexes page");
+    }
+
+    ui.PressKey(Key::Digit8, PrimaryModifier());
+    ui.Pump();
+    if (store->active_nav.Get() != 7) {
+        ctx.Flag("Shortcuts", "Primary+8 did not switch to Settings page");
     }
 
     store->active_nav = 0;
     ui.Pump();
     ui.PressKey(Key::Comma, PrimaryModifier());
     ui.Pump();
-    if (store->active_nav.Get() != 6) {
+    if (store->active_nav.Get() != 7) {
         ctx.Flag("Shortcuts", "Primary+Comma did not switch to Settings page");
     }
 
@@ -681,7 +688,7 @@ void TestUnifiedRefreshStates(AuditContext& ctx, UiTest& ui, const std::shared_p
     store->SetThemeMode(ThemeMode::Light);
 
     // 2. Indexes page
-    store->active_nav = 5;
+    store->active_nav = 6;
     ui.Pump();
     verify_in_place("UnifiedRefresh / Indexes(local)", "indexes-refresh-btn", [&](bool v) {
         store->loading_indexes = v;
@@ -691,7 +698,7 @@ void TestUnifiedRefreshStates(AuditContext& ctx, UiTest& ui, const std::shared_p
     });
 
     // 3. Settings Tab 0 / 1 / 2
-    store->active_nav = 6;
+    store->active_nav = 7;
     store->settings_tab = 0;
     ui.Pump();
     const AppUpdateState saved_upd = store->app_update_state.Get();

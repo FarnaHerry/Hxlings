@@ -437,4 +437,114 @@ bool XlingsStore::OpenXlingsLogsDir() {
     return OpenLocalPath(dir);
 }
 
+void XlingsStore::ShowToastSafe(std::string message, std::optional<ToastHandle> fallback) const {
+    if (message.empty()) return;
+    if (main_window.has_value() && !main_window->IsOpen()) {
+        return;
+    }
+    const auto target = active_toast.has_value() ? active_toast : fallback;
+    if (!target.has_value()) {
+        return;
+    }
+    try {
+        target->Show(std::move(message));
+    } catch (...) {
+    }
+}
+
+bool XlingsStore::ConsumeFocusSearchNonce() {
+    const std::uint64_t val = focus_search_nonce.Get();
+    if (val <= consumed_focus_search_nonce_) return false;
+    consumed_focus_search_nonce_ = val;
+    return true;
+}
+
+bool XlingsStore::ConsumeBatchUpdateNonce() {
+    const std::uint64_t val = open_batch_update_nonce.Get();
+    if (val <= consumed_batch_update_nonce_) return false;
+    consumed_batch_update_nonce_ = val;
+    return true;
+}
+
+bool XlingsStore::ConsumeBatchCleanupNonce() {
+    const std::uint64_t val = open_batch_cleanup_nonce.Get();
+    if (val <= consumed_batch_cleanup_nonce_) return false;
+    consumed_batch_cleanup_nonce_ = val;
+    return true;
+}
+
+void XlingsStore::CancelCurrentOperation() {
+    if (active_process_) {
+        active_process_->Cancel();
+        AppendConsoleLine("[操作] 已请求取消当前任务...");
+    }
+}
+
+void XlingsStore::InitAppSettings(const AppSettings& loaded) {
+    ApplyAppSettings(loaded, false);
+}
+
+void XlingsStore::ApplyAppSettings(AppSettings next, bool persist) {
+    const auto presets = BrandPresets();
+    const int max_idx = static_cast<int>(presets.size()) - 1;
+    next.brand_preset_index = std::clamp(next.brand_preset_index, 0, max_idx);
+    app_settings = next;
+    theme_mode = next.theme_mode;
+    if (next.theme_mode == ThemeMode::Dark) {
+        dark_mode = true;
+    } else if (next.theme_mode == ThemeMode::Light) {
+        dark_mode = false;
+    }
+    brand_color = presets[static_cast<std::size_t>(next.brand_preset_index)];
+    if (persist && !skip_initial_refresh) {
+        (void)SaveAppSettings(next);
+    }
+    NotifyThemeChanged(next.theme_mode, dark_mode.Get());
+    NotifyTrayStateChanged();
+}
+
+void XlingsStore::SetThemeMode(ThemeMode mode) {
+    AppSettings next = app_settings.Get();
+    next.theme_mode = mode;
+    ApplyAppSettings(std::move(next), true);
+}
+
+void XlingsStore::SetDarkMode(bool enabled) {
+    SetThemeMode(enabled ? ThemeMode::Dark : ThemeMode::Light);
+}
+
+void XlingsStore::ToggleEffectiveDark(bool current_effective_dark) {
+    SetThemeMode(current_effective_dark ? ThemeMode::Light : ThemeMode::Dark);
+}
+
+void XlingsStore::SetBrandPresetIndex(int index) {
+    AppSettings next = app_settings.Get();
+    next.brand_preset_index = index;
+    ApplyAppSettings(std::move(next), true);
+}
+
+void XlingsStore::SetTrayEnabled(bool enabled) {
+    AppSettings next = app_settings.Get();
+    next.tray_enabled = enabled;
+    ApplyAppSettings(std::move(next), true);
+}
+
+void XlingsStore::SetCloseToTray(bool enabled) {
+    AppSettings next = app_settings.Get();
+    next.close_to_tray = enabled;
+    if (!enabled) {
+        next.lightweight_mode = false;
+    }
+    ApplyAppSettings(std::move(next), true);
+}
+
+void XlingsStore::SetLightweightMode(bool enabled) {
+    AppSettings next = app_settings.Get();
+    next.lightweight_mode = enabled;
+    if (enabled && next.tray_enabled) {
+        next.close_to_tray = true;
+    }
+    ApplyAppSettings(std::move(next), true);
+}
+
 } // namespace hxlings

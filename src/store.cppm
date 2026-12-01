@@ -14,6 +14,8 @@ import hxlings.single_instance;
 import hxlings.luban.types;
 import hxlings.luban.client;
 import hxlings.luban.stack;
+import hxlings.mcpp.types;
+import hxlings.mcpp.client;
 
 using namespace huxerui;
 
@@ -72,6 +74,15 @@ struct LubanDetailSnapshot {
     std::optional<LubanEnvConfigDetail> config;
     std::string history;
     std::string logs;
+};
+
+struct McppOverviewSnapshot {
+    bool available = false;
+    std::string binary_path;
+    McppEnvInfo env;
+    McppConfigInfo config;
+    McppToolchainSnapshot toolchains;
+    std::vector<McppIndexRepo> indexes;
 };
 
 class XlingsStore : public std::enable_shared_from_this<XlingsStore> {
@@ -166,6 +177,25 @@ public:
     State<std::map<std::string, LubanEnvConfigDetail>> luban_config_cache{std::map<std::string, LubanEnvConfigDetail>{}};
     State<std::vector<SavedLubanStackInfo>> saved_luban_stacks{std::vector<SavedLubanStackInfo>{}};
 
+    // mcpp Toolchain & Environment (lazy loaded when entering active_nav == 5)
+    State<bool> mcpp_available{false};
+    State<bool> mcpp_loaded{false};
+    State<bool> loading_mcpp{false};
+    State<std::size_t> mcpp_tab{0};
+    State<McppEnvInfo> mcpp_env{McppEnvInfo{}};
+    State<McppConfigInfo> mcpp_config{McppConfigInfo{}};
+    State<McppToolchainSnapshot> mcpp_toolchains{McppToolchainSnapshot{}};
+    State<std::vector<McppIndexRepo>> mcpp_indexes{std::vector<McppIndexRepo>{}};
+    State<McppCacheSnapshot> mcpp_cache{McppCacheSnapshot{}};
+    State<bool> mcpp_cache_loaded{false};
+    State<bool> loading_mcpp_cache{false};
+    State<std::vector<McppSearchPackage>> mcpp_search_results{std::vector<McppSearchPackage>{}};
+    State<bool> searching_mcpp{false};
+    State<bool> has_searched_mcpp{false};
+    State<McppDoctorReport> mcpp_doctor_report{McppDoctorReport{}};
+    State<bool> running_mcpp_doctor{false};
+    State<std::string> mcpp_store_dedupe_output{std::string{}};
+
     // Indexes & Local Recipes
     State<std::vector<RepoEntry>> repos{std::vector<RepoEntry>{}};
     State<std::vector<IndexRepoVersions>> index_versions{std::vector<IndexRepoVersions>{}};
@@ -258,115 +288,33 @@ public:
         }
     }
 
-    void ShowToastSafe(std::string message, std::optional<ToastHandle> fallback = std::nullopt) const {
-        if (message.empty()) return;
-        if (main_window.has_value() && !main_window->IsOpen()) {
-            return;
-        }
-        const auto target = active_toast.has_value() ? active_toast : fallback;
-        if (!target.has_value()) {
-            return;
-        }
-        try {
-            target->Show(std::move(message));
-        } catch (...) {
-        }
-    }
+    void ShowToastSafe(std::string message, std::optional<ToastHandle> fallback = std::nullopt) const;
 
-    bool ConsumeFocusSearchNonce() {
-        const std::uint64_t val = focus_search_nonce.Get();
-        if (val <= consumed_focus_search_nonce_) return false;
-        consumed_focus_search_nonce_ = val;
-        return true;
-    }
+    bool ConsumeFocusSearchNonce();
 
-    bool ConsumeBatchUpdateNonce() {
-        const std::uint64_t val = open_batch_update_nonce.Get();
-        if (val <= consumed_batch_update_nonce_) return false;
-        consumed_batch_update_nonce_ = val;
-        return true;
-    }
+    bool ConsumeBatchUpdateNonce();
 
-    bool ConsumeBatchCleanupNonce() {
-        const std::uint64_t val = open_batch_cleanup_nonce.Get();
-        if (val <= consumed_batch_cleanup_nonce_) return false;
-        consumed_batch_cleanup_nonce_ = val;
-        return true;
-    }
+    bool ConsumeBatchCleanupNonce();
 
-    void CancelCurrentOperation() {
-        if (active_process_) {
-            active_process_->Cancel();
-            AppendConsoleLine("[操作] 已请求取消当前任务...");
-        }
-    }
+    void CancelCurrentOperation();
 
-    void InitAppSettings(const AppSettings& loaded) {
-        ApplyAppSettings(loaded, false);
-    }
+    void InitAppSettings(const AppSettings& loaded);
 
-    void ApplyAppSettings(AppSettings next, bool persist = true) {
-        const auto presets = BrandPresets();
-        const int max_idx = static_cast<int>(presets.size()) - 1;
-        next.brand_preset_index = std::clamp(next.brand_preset_index, 0, max_idx);
-        app_settings = next;
-        theme_mode = next.theme_mode;
-        if (next.theme_mode == ThemeMode::Dark) {
-            dark_mode = true;
-        } else if (next.theme_mode == ThemeMode::Light) {
-            dark_mode = false;
-        }
-        brand_color = presets[static_cast<std::size_t>(next.brand_preset_index)];
-        if (persist && !skip_initial_refresh) {
-            (void)SaveAppSettings(next);
-        }
-        NotifyThemeChanged(next.theme_mode, dark_mode.Get());
-        NotifyTrayStateChanged();
-    }
+    void ApplyAppSettings(AppSettings next, bool persist = true);
 
-    void SetThemeMode(ThemeMode mode) {
-        AppSettings next = app_settings.Get();
-        next.theme_mode = mode;
-        ApplyAppSettings(std::move(next), true);
-    }
+    void SetThemeMode(ThemeMode mode);
 
-    void SetDarkMode(bool enabled) {
-        SetThemeMode(enabled ? ThemeMode::Dark : ThemeMode::Light);
-    }
+    void SetDarkMode(bool enabled);
 
-    void ToggleEffectiveDark(bool current_effective_dark) {
-        SetThemeMode(current_effective_dark ? ThemeMode::Light : ThemeMode::Dark);
-    }
+    void ToggleEffectiveDark(bool current_effective_dark);
 
-    void SetBrandPresetIndex(int index) {
-        AppSettings next = app_settings.Get();
-        next.brand_preset_index = index;
-        ApplyAppSettings(std::move(next), true);
-    }
+    void SetBrandPresetIndex(int index);
 
-    void SetTrayEnabled(bool enabled) {
-        AppSettings next = app_settings.Get();
-        next.tray_enabled = enabled;
-        ApplyAppSettings(std::move(next), true);
-    }
+    void SetTrayEnabled(bool enabled);
 
-    void SetCloseToTray(bool enabled) {
-        AppSettings next = app_settings.Get();
-        next.close_to_tray = enabled;
-        if (!enabled) {
-            next.lightweight_mode = false;
-        }
-        ApplyAppSettings(std::move(next), true);
-    }
+    void SetCloseToTray(bool enabled);
 
-    void SetLightweightMode(bool enabled) {
-        AppSettings next = app_settings.Get();
-        next.lightweight_mode = enabled;
-        if (enabled && next.tray_enabled) {
-            next.close_to_tray = true;
-        }
-        ApplyAppSettings(std::move(next), true);
-    }
+    void SetLightweightMode(bool enabled);
 
     void RefreshCore(TaskScope tasks, bool force = false);
 
@@ -787,6 +735,31 @@ public:
 
     bool OpenXlingsLogsDir();
 
+    // mcpp Toolchain & Environment Management
+    void RefreshMcpp(TaskScope tasks, bool force = false);
+    void RefreshMcppCache(TaskScope tasks, bool force = false);
+    void SearchMcppPackagesAsync(TaskScope tasks, std::string keyword, bool all_versions = false);
+    void RunMcppDoctorAsync(TaskScope tasks, ToastHandle toast);
+    void InstallMcppViaXlingsAsync(TaskScope tasks, ToastHandle toast);
+    void InstallMcppToolchainAsync(TaskScope tasks, ToastHandle toast, std::string family, std::string version);
+    void InstallMcppTargetAsync(TaskScope tasks, ToastHandle toast, std::string triple, std::string platform = {});
+    void SetMcppDefaultToolchainAsync(TaskScope tasks, ToastHandle toast, std::string spec);
+    void SetMcppDefaultTargetAsync(TaskScope tasks, ToastHandle toast, std::string triple);
+    void RemoveMcppToolchainAsync(TaskScope tasks, ToastHandle toast, std::string spec);
+    void RemoveMcppTargetAsync(TaskScope tasks, ToastHandle toast, std::string triple);
+    void AddMcppIndexAsync(TaskScope tasks, ToastHandle toast, std::string name, std::string url);
+    void RemoveMcppIndexAsync(TaskScope tasks, ToastHandle toast, std::string name);
+    void UpdateMcppIndexAsync(TaskScope tasks, ToastHandle toast, std::string name = {});
+    void RunMcppCacheGcAsync(TaskScope tasks, ToastHandle toast, std::string max_size, std::string older_than, bool dry_run);
+    void RunMcppCachePruneAsync(TaskScope tasks, ToastHandle toast, std::string older_than);
+    void RunMcppCacheCleanAsync(TaskScope tasks, ToastHandle toast, std::string mode);
+    void RunMcppCacheVerifyAsync(TaskScope tasks, ToastHandle toast);
+    void SetMcppSelfConfigAsync(TaskScope tasks, ToastHandle toast, std::string mirror, std::optional<int> cache_days, std::optional<int> keep_days);
+    void RunMcppSelfInitAsync(TaskScope tasks, ToastHandle toast, std::string home_path, bool force);
+    void RunMcppStoreDedupeAsync(TaskScope tasks, ToastHandle toast, bool apply);
+    void RepairMcppPrivateXlingsAsync(TaskScope tasks, ToastHandle toast);
+    bool OpenMcppDirectory(const std::string& path_utf8);
+
 private:
     struct RemovalStep {
         std::string target;
@@ -895,6 +868,7 @@ public:
 private:
     XlingsClient client_;
     LubanClient luban_client_;
+    McppClient mcpp_client_;
     std::shared_ptr<ActiveProcessControl> active_process_;
     WorkerSequence mutation_sequence_;
     TaskHandle search_task_;
@@ -904,6 +878,8 @@ private:
     TaskHandle remove_plan_task_;
     TaskHandle subos_detail_task_;
     TaskHandle luban_detail_task_;
+    TaskHandle mcpp_search_task_;
+    TaskHandle mcpp_cache_task_;
     TaskHandle self_log_trace_task_;
     TaskHandle xlings_logs_task_;
     TaskHandle xlings_log_content_task_;

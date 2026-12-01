@@ -11,6 +11,10 @@
   - `hxlings.luban.types`（`src/luban_types.cppm`）：宿主门控/模式/缺失工具状态、Luban 环境生命周期、官方发行版/桌面目录与蓝图清单（`LubanStackSpec` / `LubanStackPlan` / `SavedLubanStackInfo`）结构体。
   - `hxlings.luban.client`（`src/luban_client.cppm`）：定位 `luban` 与 `luban-os`，实现容错 JSON 解析（剥离前置 `[warn]` 行并解包 `{"result":...}`）、CLI 参数构建、只读查询、流式生命周期命令及 `luban-os` 分离式拉起。
   - `hxlings.luban.stack`（`src/luban_stack.cppm`）：声明式多环境编排引擎（`hxlings.luban-stack/v1`），提供 JSON / TOML 自动解析与往返序列化、合法性校验、与当前环境的最小增量 `Diff` 计划推导（`BuildLubanStackPlan`）、从现有环境导出（`ExportEnvironmentsToStack`）、内置精选模板及本地目录 `os::dirs::config()/hxlings/luban-stacks` 持久化 CRUD。
+- **mcpp 工具链与生态管理层**：
+  - `hxlings.mcpp.types`（`src/mcpp_types.cppm`）：`mcpp` 环境路径与私有 `xlings` 绑定信息、私有工具链与交叉编译目标、索引仓库与搜索包、构建缓存分类型聚合统计、全局配置与 `self doctor` 结构化诊断结果。
+  - `hxlings.mcpp.parser`（`src/mcpp_parser.cppm`）：`mcpp --format json` 协议信封（`mcpp.env` / `mcpp.toolchain.list` / `mcpp.index` / `mcpp.search` / `mcpp.cache`）与文本输出（`self env`、`toolchain list`、`index status`、`self config`、`self doctor`、`config.toml`）解析及体积/相对时间格式化。
+  - `hxlings.mcpp.client`（`src/mcpp_client.cppm`）：跨平台定位 `mcpp` 二进制（支持 `HXLINGS_MCPP_BIN`），封装只读查询、流式工具链/目标/索引/缓存/配置/沙箱初始化/上游去重命令，以及针对 `$MCPP_HOME/registry` 私有 `xlings` 仓库的 `XLINGS_HOME` 注入修复（`RepairPrivateXlingsHome`）。
 - **客户端基础设施层**：
   - `hxlings.settings`（`src/app_settings.cppm`）：客户端本地 JSON 配置持久化（`os::dirs::config()/hxlings/settings.json`）。
   - `hxlings.platform_icon`（`src/platform_icon.cppm`）：Linux/macOS/Windows 启动环境适配、应用/窗口图标设置及原生主题同步 `ApplyPlatformThemeMode`（Windows `uxtheme.dll`/`dwmapi.dll`、macOS `[NSApp setAppearance:]`、Linux GTK `gtk-application-prefer-dark-theme`）。
@@ -18,11 +22,11 @@
   - `hxlings.updater`（`src/app_updater.cppm`）：GitHub Releases 自更新核心（`kAppVersion`、Release/Asset 解析、FIPS 180-4 SHA-256 校验、平台包选型与安装/AppImage 原子替换拉起）。
   - `app.resources`（由 `hrc` 自动生成）：基于 `resources/images/` 生成 `app::images::hxlings` 与 `app::images::tray_icon`。
 - **状态层**：
-  - `hxlings.store`（`src/store.cppm` 接口及 `src/store_{refresh,packages,subos,luban,system,updater}.cpp` 模块实现单元）：统一应用状态容器 `XlingsStore`（继承 `std::enable_shared_from_this`）与异步任务编排。
+  - `hxlings.store`（`src/store.cppm` 接口及 `src/store_{refresh,packages,subos,luban,mcpp,system,updater}.cpp` 模块实现单元）：统一应用状态容器 `XlingsStore`（继承 `std::enable_shared_from_this`）与异步任务编排。
 - **UI 视图层（`src/ui/`）**：
   - `hxlings.shortcuts`（`src/ui/shortcuts.cppm`）：macOS（`⌘`）与 Linux/Windows（`Ctrl`）跨平台快捷键映射与帮助弹窗数据。
   - `hxlings.theme`（`src/ui/theme.cppm`）与 `hxlings.icons`（`src/ui/icons.cppm`）：主题色板（含 `BrandPresets()`）、语义状态色与内联矢量图标。
-  - `hxlings.components`（`src/ui/components.cppm`）、`hxlings.console`（`src/ui/task_console.cppm`）及 7 个页面模块 `hxlings.page.{dashboard,packages,store,subos,luban,indexes,settings}`（其中大型页面已按对话框/标签页/卡片拆分至 `page_*_{dialogs,tabs,cards,env_tab,catalog_studio}.cppm`）。
+  - `hxlings.components`（`src/ui/components.cppm`）、`hxlings.console`（`src/ui/task_console.cppm`）及 8 个页面模块 `hxlings.page.{dashboard,packages,store,subos,luban,mcpp,indexes,settings}`（其中大型页面已按对话框/标签页/卡片拆分至 `page_*_{dialogs,tabs,cards,env_tab,catalog_studio,toolchains,index_cache,env_dialogs}.cppm`）。
   - `app`（`src/ui/app.cppm`）与入口 `src/main.cpp`（先通过 `ProcessSingleInstanceScope::AcquireDefault()` 获取单实例控制权，再调用 `PreparePlatformStartup()` 后进入 `huxerui::RunApplication()`）。
 
 ## 2. 渐进式并发加载与按需懒加载
@@ -36,8 +40,9 @@
 - **懒加载域（按需后台拉取）**：
   - 已安装详情（`EnsureInstalledDetailLoaded`）与 SubOS 详情（`EnsureSubosDetailLoaded`）分别在切换到 `nav == 1` / `nav == 3` 时按需加载。
   - `LubanOS`（`nav == 4`）通过 `RefreshLuban`、`LoadLubanDetail` 与 `RefreshSavedLubanStacks` 在进入页面时按需探测宿主后端/环境/官方目录及本地 `~/.config/hxlings/luban-stacks` 蓝图库，`RefreshCore` 绝不触发 `luban` 子进程；多环境蓝图应用（`ApplyLubanStackAsync`）与停止（`StopLubanStackAsync`）经由 `mutation_sequence_` 串行执行并支持实时配置同步（`SyncLubanConfigsForStackAsync`）与 `.tar`/`.luban`/`.qcow2`/`.iso` 导出桥接（含 Podman 导入命令）。
-  - 索引页面（`nav == 5`）通过 `RefreshIndexes` 拆分轻量仓库/本地 xpkg 查询与耗时较长（实测约 2.36 s）的 `ListIndexVersions()` 远程快照查询，均不阻塞 UI 交互。
-  - `xlings` 全局配置（`RefreshXlingsConfig` / `RefreshConfigThemes`）、网络端点与诊断（`RefreshNetworkEndpoints`）、以及 `Profile` 代际（`RefreshProfiles`）分别在进入设置页（`nav == 6`）标签 1 与标签 2 时按需加载。
+  - `mcpp 工具链`（`nav == 5`）通过 `RefreshMcpp` 在进入页面时按需探测环境、配置、工具链/目标与索引（绝不阻塞 `RefreshCore`）；进入“构建缓存”标签时按需执行 `RefreshMcppCache` 聚合 `$MCPP_HOME/build-cache/v1`，`mcpp self doctor` 与 `mcpp search` 均按需触发，未安装时支持经全局 `xlings` 一键安装 `xim:mcpp`。
+  - 索引页面（`nav == 6`）通过 `RefreshIndexes` 拆分轻量仓库/本地 xpkg 查询与耗时较长（实测约 2.36 s）的 `ListIndexVersions()` 远程快照查询，均不阻塞 UI 交互。
+  - `xlings` 全局配置（`RefreshXlingsConfig` / `RefreshConfigThemes`）、网络端点与诊断（`RefreshNetworkEndpoints`）、以及 `Profile` 代际（`RefreshProfiles`）分别在进入设置页（`nav == 7`）标签 1 与标签 2 时按需加载。
   - SubOS 治理面（`LoadSubosGovernance`：合并 `status`/`config`/`ps`/`requests`/`report`/`info`/`doctor` 查询）仅在切换到 `SubOS` 页“策略”/“会话”标签或手动刷新时按 `hash(subos_name)` 懒加载。
 - **定向刷新**：各写操作完成后仅调用受影响域的刷新函数（如修改仓库/快照仅调用 `RefreshIndexes(t, true)`，修改 `xlings config` 仅调用 `RefreshXlingsConfig(t, true)`）。
 

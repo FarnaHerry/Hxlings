@@ -423,4 +423,25 @@ VectorAsset LubanIcon(float w = 1.8F) {
     });
 }
 
+VectorAsset McppIcon(float w = 1.8F) {
+    return VectorAsset::Create({24.0F, 24.0F}, [w](VectorBuilder& b) {
+        const auto c = Color::White();
+        const auto st = detail::RoundStroke(w);
+        b.StrokePath(Path::RoundedRect({3.0F, 4.0F, 18.0F, 16.0F}, CornerRadii{3.0F}), c, st);
+        Path m_path;
+        m_path.MoveTo({6.5F, 15.5F})
+              .LineTo({6.5F, 8.5F})
+              .LineTo({9.5F, 12.5F})
+              .LineTo({12.5F, 8.5F})
+              .LineTo({12.5F, 15.5F});
+        b.StrokePath(m_path, c, st);
+        Path plus_h;
+        plus_h.MoveTo({15.0F, 12.0F}).LineTo({18.6F, 12.0F});
+        b.StrokePath(plus_h, c, st);
+        Path plus_v;
+        plus_v.MoveTo({16.8F, 10.2F}).LineTo({16.8F, 13.8F});
+        b.StrokePath(plus_v, c, st);
+    });
+}
+
 } // namespace hxlings::icons

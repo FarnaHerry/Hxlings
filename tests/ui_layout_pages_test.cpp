@@ -24,6 +24,7 @@ import xlings.types;
 import xlings.parser;
 import hxlings.updater;
 import hxlings.luban.types;
+import hxlings.mcpp.types;
 
 using namespace huxerui;
 using namespace huxerui::testing;
@@ -349,6 +350,62 @@ void AuditAllPagesAtViewport(
     }
 
     if (SafeTap(ctx, vp_tag + " / LubanOS[BackToEnvs]", ui.Find(UiSelector::Text("环境与机器")), "环境与机器")) {
+        ui.Pump();
+    }
+
+    // mcpp (all 4 tabs + modal dialogs)
+    store->mcpp_tab = 0;
+    SafeTap(ctx, vp_tag + " / Mcpp", ui.Find(UiSelector::Key("nav-mcpp")), "nav-mcpp");
+    ui.Pump();
+    AuditCurrentScreen(ctx, ui, w, h, "Mcpp[Toolchains]", "page-mcpp");
+
+    if (SafeTap(ctx, vp_tag + " / McppInstallTcDialog", ui.Find(UiSelector::Key("mcpp-open-install-tc-btn")), "mcpp-open-install-tc-btn")) {
+        ui.Pump(500ms);
+        ui.Pump();
+        if (!ui.Find(UiSelector::Key("mcpp-install-toolchain-dialog")).Exists()) {
+            ctx.Flag(vp_tag + " / McppInstallTcDialog", "mcpp-install-toolchain-dialog did not mount");
+        }
+        AuditCurrentScreen(ctx, ui, w, h, "McppInstallTcDialog", "page-mcpp", false, true);
+        if (SafeTap(ctx, vp_tag + " / McppInstallTcDialog", ui.Find(UiSelector::Text("取消")), "取消(McppInstallTcDialog)")) {
+            ui.PumpUntil([&] { return !ui.Find(UiSelector::Key("mcpp-install-toolchain-dialog")).Exists(); },
+                         {.timeout = 2s, .step = 50ms});
+        }
+    }
+
+    if (SafeTap(ctx, vp_tag + " / Mcpp[IndexSearch]", ui.Find(UiSelector::Text("索引与包搜索")), "索引与包搜索")) {
+        ui.Pump();
+        AuditCurrentScreen(ctx, ui, w, h, "Mcpp[IndexSearch]", "page-mcpp");
+        if (SafeTap(ctx, vp_tag + " / McppAddIndexDialog", ui.Find(UiSelector::Key("mcpp-open-add-index-btn")), "mcpp-open-add-index-btn")) {
+            ui.Pump(500ms);
+            ui.Pump();
+            AuditCurrentScreen(ctx, ui, w, h, "McppAddIndexDialog", "page-mcpp", false, true);
+            if (SafeTap(ctx, vp_tag + " / McppAddIndexDialog", ui.Find(UiSelector::Text("取消")), "取消(McppAddIndexDialog)")) {
+                ui.PumpUntil([&] { return !ui.Find(UiSelector::Key("mcpp-add-index-dialog")).Exists(); },
+                             {.timeout = 2s, .step = 50ms});
+            }
+        }
+    }
+
+    if (SafeTap(ctx, vp_tag + " / Mcpp[Cache]", ui.Find(UiSelector::Text("构建缓存")), "构建缓存")) {
+        ui.Pump();
+        AuditCurrentScreen(ctx, ui, w, h, "Mcpp[Cache]", "page-mcpp");
+        if (SafeTap(ctx, vp_tag + " / McppCacheGcDialog", ui.Find(UiSelector::Key("mcpp-open-cache-gc-btn")), "mcpp-open-cache-gc-btn")) {
+            ui.Pump(500ms);
+            ui.Pump();
+            AuditCurrentScreen(ctx, ui, w, h, "McppCacheGcDialog", "page-mcpp", false, true);
+            if (SafeTap(ctx, vp_tag + " / McppCacheGcDialog", ui.Find(UiSelector::Text("取消")), "取消(McppCacheGcDialog)")) {
+                ui.PumpUntil([&] { return !ui.Find(UiSelector::Key("mcpp-cache-gc-dialog")).Exists(); },
+                             {.timeout = 2s, .step = 50ms});
+            }
+        }
+    }
+
+    if (SafeTap(ctx, vp_tag + " / Mcpp[EnvDoctor]", ui.Find(UiSelector::Text("环境与诊断")), "环境与诊断")) {
+        ui.Pump();
+        AuditCurrentScreen(ctx, ui, w, h, "Mcpp[EnvDoctor]", "page-mcpp");
+    }
+
+    if (SafeTap(ctx, vp_tag + " / Mcpp[BackToTc]", ui.Find(UiSelector::Text("工具链与目标")), "工具链与目标")) {
         ui.Pump();
     }
 

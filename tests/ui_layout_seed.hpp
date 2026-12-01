@@ -761,6 +761,173 @@ std::shared_ptr<XlingsStore> MakeSeededStore() {
         },
     };
 
+    store->mcpp_available = true;
+    store->mcpp_loaded = true;
+    store->mcpp_cache_loaded = true;
+    store->mcpp_env = McppEnvInfo{
+        .initialized = true,
+        .mcpp_version = "2026.11.27.1",
+        .program_path = "/home/user/.xlings/subos/current/bin/mcpp",
+        .mcpp_home = "/home/user/.mcpp",
+        .original_home = "/home/user/.mcpp",
+        .home_source = "user",
+        .registry_path = "/home/user/.mcpp/registry",
+        .xlings_binary = "/home/user/.mcpp/registry/bin/xlings",
+        .xlings_home = "/home/user/.mcpp/registry",
+        .xlings_pinned = "2026.11.23.1",
+        .config_path = "/home/user/.mcpp/config.toml",
+        .build_cache_dir = "/home/user/.mcpp/build-cache/v1",
+        .meta_cache_dir = "/home/user/.mcpp/cache",
+        .default_toolchain = "llvm@22.1.8",
+        .host_triple = "x86_64-linux-gnu",
+        .host_compiler = "gcc 16.2.1 (x86_64-redhat-linux)",
+        .std_module_src = "/usr/include/c++/16/bits/std.cc",
+    };
+    store->mcpp_config = McppConfigInfo{
+        .mirror = "auto",
+        .cache_retention_days = 30,
+        .build_keep_days = 3,
+        .xlings_binary_mode = "bundled",
+        .default_index = "mcpplibs",
+        .auto_refresh = true,
+        .default_jobs = 0,
+        .default_backend = "ninja",
+        .default_toolchain = "llvm@22.1.8",
+    };
+    store->mcpp_toolchains = McppToolchainSnapshot{
+        .host = "x86_64-linux-gnu",
+        .toolchains = {
+            McppToolchainItem{
+                .family = "llvm",
+                .version = "22.1.8",
+                .is_default = true,
+                .usable = true,
+                .installed_revision = 0,
+                .available_revision = 1,
+            },
+            McppToolchainItem{
+                .family = "gcc",
+                .version = "16.1.0",
+                .is_default = false,
+                .usable = true,
+                .installed_revision = 0,
+                .available_revision = 0,
+            },
+        },
+        .targets = {
+            McppTargetItem{
+                .target = "x86_64-linux-gnu",
+                .note = "host",
+                .toolchain = "llvm 22.1.8",
+                .status = "installed",
+                .is_default = true,
+            },
+            McppTargetItem{
+                .target = "aarch64-linux-musl",
+                .note = "static, cross",
+                .toolchain = "gcc 16.1.0",
+                .pin = "gcc@16.1.0",
+                .status = "installed",
+                .is_default = false,
+            },
+            McppTargetItem{
+                .target = "x86_64-windows-gnu",
+                .note = "PE, static, cross",
+                .toolchain = "gcc 16.2.0",
+                .pin = "gcc@16.2.0",
+                .status = "available",
+                .is_default = false,
+            },
+        },
+        .available_families = {
+            McppAvailableFamily{.family = "llvm", .versions = {"23.1.6", "23.1.3"}},
+            McppAvailableFamily{.family = "gcc", .versions = {"16.2.0", "15.1.0"}},
+        },
+    };
+    store->mcpp_indexes = std::vector<McppIndexRepo>{
+        McppIndexRepo{
+            .name = "mcpplibs",
+            .url = "https://github.com/mcpplibs/mcpp-index.git",
+            .is_default = true,
+            .state = "fresh",
+            .refreshed = "15m ago",
+            .revision = "f48f348",
+            .local_path = "/home/user/.mcpp/indices/mcpplibs",
+        },
+        McppIndexRepo{
+            .name = "xim",
+            .url = "https://github.com/openxlings/xim-pkgindex.git",
+            .is_default = false,
+            .state = "stale",
+            .refreshed = "14h ago",
+            .revision = "3c564827",
+            .local_path = "/home/user/.mcpp/registry/data/xim-pkgindex",
+        },
+    };
+    store->mcpp_search_results = std::vector<McppSearchPackage>{
+        McppSearchPackage{
+            .id = "huxerui:archive",
+            .ns = "huxerui",
+            .name = "archive",
+            .index_name = "mcpplibs",
+            .description = "Archive and stream compression library for HuxerUI",
+            .repo_url = "https://github.com/HuxerUI/Lib-Archive",
+            .licenses = {"MIT"},
+            .versions = {"0.1.1", "0.1.0"},
+        },
+    };
+    store->has_searched_mcpp = true;
+    store->mcpp_cache = McppCacheSnapshot{
+        .root = "/home/user/.mcpp/build-cache/v1",
+        .total_entries = 128,
+        .total_bytes = 512ULL * 1024 * 1024,
+        .kind_summaries = {
+            McppCacheKindSummary{.kind = "pkg", .entry_count = 42, .total_bytes = 320ULL * 1024 * 1024},
+            McppCacheKindSummary{.kind = "std", .entry_count = 4, .total_bytes = 120ULL * 1024 * 1024},
+            McppCacheKindSummary{.kind = "unit", .entry_count = 82, .total_bytes = 72ULL * 1024 * 1024},
+        },
+        .top_entries = {
+            McppCacheEntry{
+                .kind = "pkg",
+                .key = "fa944eba87edcb0b",
+                .label = "huxerui@0.5.0",
+                .dir = "/home/user/.mcpp/build-cache/v1/pkg/huxerui",
+                .bytes = 180ULL * 1024 * 1024,
+                .files = 48,
+                .accessed = 1796144032,
+                .complete = true,
+            },
+            McppCacheEntry{
+                .kind = "std",
+                .key = "43a7681caf3c15c3",
+                .label = "std-llvm-22.1.8",
+                .dir = "/home/user/.mcpp/build-cache/v1/std/43a7681caf3c15c3",
+                .bytes = 32ULL * 1024 * 1024,
+                .files = 3,
+                .accessed = 1796144000,
+                .complete = true,
+            },
+        },
+    };
+    store->mcpp_doctor_report = McppDoctorReport{
+        .raw_output = "ok clang 22.1.8\nwarning: build cache occupies 7.7 GiB\n",
+        .checks = {
+            McppDoctorCheck{.section = "toolchain", .severity = "ok", .message = "clang 22.1.8 ready"},
+            McppDoctorCheck{
+                .section = "package home",
+                .severity = "warning",
+                .message = "2 record(s) in mcpp's package home point at nothing",
+                .help = "xlings self doctor --fix repairs them",
+            },
+        },
+        .ok_count = 1,
+        .warning_count = 1,
+        .error_count = 0,
+        .has_package_home_warning = true,
+        .has_cache_warning = false,
+        .exit_code = 0,
+    };
+
     return store;
 }
 

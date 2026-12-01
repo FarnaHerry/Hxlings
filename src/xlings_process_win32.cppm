@@ -143,7 +143,8 @@ template <bool Enabled>
 ProcessResult RunWindowsProcessStreamingImpl(
     const std::vector<std::string>& args,
     std::function<void(const std::string&)> on_line,
-    std::shared_ptr<ActiveProcessControl> control
+    std::shared_ptr<ActiveProcessControl> control,
+    const std::vector<std::pair<std::string, std::optional<std::string>>>& extra_env = {}
 ) {
     ProcessResult result;
     if constexpr (Enabled) {
@@ -230,7 +231,10 @@ ProcessResult RunWindowsProcessStreamingImpl(
         }
 
         const std::filesystem::path program_dir = ExtractExecutableParentDir(args[0]);
-        const auto env_overrides = BuildSanitizedEnvOverrides(program_dir);
+        auto env_overrides = BuildSanitizedEnvOverrides(program_dir);
+        for (const auto& kv : extra_env) {
+            env_overrides.push_back(kv);
+        }
         std::vector<char16_t> env_block;
         void* env_ptr = nullptr;
         std::uint32_t creation_flags = kCreateNoWindow | kCreateSuspended;

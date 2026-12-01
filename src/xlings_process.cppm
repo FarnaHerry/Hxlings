@@ -45,7 +45,8 @@ export namespace hxlings {
 ProcessResult RunProcessStreaming(
     const std::vector<std::string>& args,
     std::function<void(const std::string&)> on_line = {},
-    std::shared_ptr<ActiveProcessControl> control = nullptr
+    std::shared_ptr<ActiveProcessControl> control = nullptr,
+    const std::vector<std::pair<std::string, std::optional<std::string>>>& extra_env = {}
 ) {
     namespace os = mcpplibs::os;
 
@@ -64,7 +65,8 @@ ProcessResult RunProcessStreaming(
         return process_detail::RunWindowsProcessStreamingImpl<os::is_windows>(
             args,
             std::move(on_line),
-            std::move(control)
+            std::move(control),
+            extra_env
         );
     }
 
@@ -78,6 +80,9 @@ ProcessResult RunProcessStreaming(
     opts.bound_lifetime = true;
     const std::filesystem::path program_dir = process_detail::ExtractExecutableParentDir(args[0]);
     opts.env = process_detail::BuildSanitizedEnvOverrides(program_dir);
+    for (const auto& kv : extra_env) {
+        opts.env.push_back(kv);
+    }
 
     auto spawned = os::process::process::spawn(opts);
     if (!spawned) {
