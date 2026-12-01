@@ -9,7 +9,7 @@ import xlings.process;
 
 export namespace hxlings {
 
-inline constexpr std::string_view kAppVersion = "0.1.8";
+inline constexpr std::string_view kAppVersion = "0.2.0";
 inline constexpr std::string_view kAppReleaseApiUrl =
     "https://api.github.com/repos/FarnaHerry/Hxlings/releases/latest";
 inline constexpr std::string_view kAppReleasePageUrl =
