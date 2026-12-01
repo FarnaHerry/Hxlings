@@ -6,9 +6,10 @@
 version = 2
 
 [package."huxerui.huxerui"]
-version = "main"
-source  = "git+https://github.com/HuxerUI/HuxerUI.git#branch=main@d0675f713a9b95431104fc2b0f8b5839f513b9f0"
-hash    = "fnv1a:d43468d6e2eb165d"
+namespace = "huxerui"
+version = "0.5.5"
+source  = "index+huxerui@0.5.5"
+hash    = "fnv1a:4af22d52e53dea37"
 
 [package."mcpp.plugins"]
 namespace = "mcpp"
@@ -24,9 +25,9 @@ hash    = "fnv1a:5ff41f0772150d19"
 
 [package."openkal-linux"]
 namespace = "mcpplibs"
-version = "0.27.0"
-source  = "index+mcpplibs@0.27.0"
-hash    = "fnv1a:4694783324a9057f"
+version = "0.27.2"
+source  = "index+mcpplibs@0.27.2"
+hash    = "fnv1a:46947a3324a908e5"
 
 [package."mcpplibs.os"]
 namespace = "mcpplibs"

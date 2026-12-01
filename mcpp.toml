@@ -17,7 +17,7 @@ resources = "resources"
 icon = "platform/windows/app.ico"
 
 [dependencies.huxerui]
-huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", branch = "main" }
+huxerui = "0.5.5"
 
 [dependencies.mcpplibs]
 os = "0.4.5"
@@ -40,3 +40,6 @@ sources = []
 [target.'cfg(all(os = "linux", not(env = "android")))'.xlings.workspace]
 "xim:fontconfig" = "2.15.0.1"
 "xim:glib"       = "2.88.3"
+
+[target.windows.xlings.workspace]
+"xim:wix" = "5.0.2-1"

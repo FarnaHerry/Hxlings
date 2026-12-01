@@ -17,7 +17,7 @@ resources = "resources"
 icon = "app.ico"
 
 [dependencies.huxerui]
-huxerui = { git = "https://github.com/HuxerUI/HuxerUI.git", branch = "main" }
+huxerui = "0.5.5"
 
 [target.windows.xlings.workspace]
 "xim:wix" = "5.0.2-1"

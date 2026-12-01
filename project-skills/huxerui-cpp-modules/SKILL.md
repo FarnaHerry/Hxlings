@@ -9,13 +9,13 @@ description: >-
 
 # HuxerUI & Pure C++23 Modules Development Skill
 
-本指南覆盖 Hxlings 项目在 **纯 C++23 Modules + HuxerUI 0.5.0 + mcpplibs.os** 约束下的日常开发与 UI/任务队列对齐流程，不重复 `AGENTS.md` 中的顶层红线。
+本指南覆盖 Hxlings 项目在 **纯 C++23 Modules + HuxerUI 0.5.5 + mcpplibs.os** 约束下的日常开发与 UI/任务队列对齐流程，不重复 `AGENTS.md` 中的顶层红线。
 
 ## 0. 衔接 HuxerUI 官方 Skill（按需查阅）
 
 修改 UI 或任务队列前，先定位当前依赖检出目录中的 HuxerUI 官方文档：
 ```bash
-find ~/.mcpp/git -path '*/skills/huxerui-app-development/SKILL.md'
+find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKILL.md'
 ```
 - UI 布局 / 主题 / 窗口 / 托盘：`references/theme-animation-presentation.md`（含 `UseSystemThemeBrightness()`）与 `references/navigation-and-window.md`（含 `quit_on_last_window_closed`、`OpenWindow`、`SystemTrayHandle`）。
 - 异步任务队列 / 生命周期 / 回调：`references/fundamentals.md` 中的 `Lifecycle and tasks` 与 `Callback integration`。

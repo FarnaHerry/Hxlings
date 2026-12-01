@@ -52,8 +52,8 @@
 ## 6. Skill 按需加载规范（`project-skills/` 与 HuxerUI 官方 Skill）
 
 - **非必要不加载**：日常简单修改无需读取任何 `SKILL.md`；仅当任务明确命中下列触发条件时，才按需读取对应 Skill。
-- **修改 UI 前必读**：改动界面组件、样式、主题、窗口或系统托盘前，必须先读取 HuxerUI 官方 UI 相关 Skill（`~/.mcpp/git/*/skills/huxerui-app-development/` 下 `SKILL.md` 与对应 `references/`）及 [huxerui-cpp-modules](project-skills/huxerui-cpp-modules/SKILL.md)。
-- **修改任务前必读**：改动异步协程、并发刷新、后台任务队列或取消机制前，必须先读取 HuxerUI 官方任务相关 Skill（`~/.mcpp/git/*/skills/huxerui-app-development/references/fundamentals.md` 的 `Lifecycle and tasks` / `Callback integration`）及对应项目 Skill。
+- **修改 UI 前必读**：改动界面组件、样式、主题、窗口或系统托盘前，必须先读取 HuxerUI 官方 UI 相关 Skill（`~/.mcpp/xpkgs/huxerui-x-huxerui/*/HuxerUI-*/skills/huxerui-app-development/` 下 `SKILL.md` 与对应 `references/`）及 [huxerui-cpp-modules](project-skills/huxerui-cpp-modules/SKILL.md)。
+- **修改任务前必读**：改动异步协程、并发刷新、后台任务队列或取消机制前，必须先读取 HuxerUI 官方任务相关 Skill（`~/.mcpp/xpkgs/huxerui-x-huxerui/*/HuxerUI-*/skills/huxerui-app-development/references/fundamentals.md` 的 `Lifecycle and tasks` / `Callback integration`）及对应项目 Skill。
 
 | Skill 名称 | 路径 | 何时加载 |
 | --- | --- | --- |
