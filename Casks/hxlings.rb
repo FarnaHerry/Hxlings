@@ -1,6 +1,6 @@
 cask "hxlings" do
-  version "0.1.8"
-  sha256 "e0358a3338c5febb21e36f4da2fe3210af7b4d81a2d4c20989bf2ffa96fdefec"
+  version "0.2.0"
+  sha256 "43dcf3de0fc60c8535e4318bcba20d48b3a6134da4cb6dc13a2c36189c095148"
 
   url "https://github.com/FarnaHerry/Hxlings/releases/download/v#{version}/hxlings-#{version}-macos-arm64.dmg"
   name "Hxlings"
