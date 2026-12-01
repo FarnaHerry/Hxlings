@@ -33,8 +33,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  MCPP_VERSION: "2026.11.21.1"
-  MCPP_LLVM: "llvm@22.1.8"
+  MCPP_VERSION: "2026.11.27.1"
+  MCPP_LLVM: "llvm@23.1.6"
+  # Upstream llvmorg-23.1.6 publishes no macOS binary; xim-pkgindex carries 23.1.3 as latest on macOS.
+  MCPP_LLVM_MACOS: "llvm@23.1.3"
   XLINGS_NON_INTERACTIVE: "1"
 
 jobs:
@@ -81,6 +83,7 @@ jobs:
       - name: Select Clang toolchain
         run: |
           mcpp --version
+          mcpp index update
           mcpp toolchain install "${MCPP_LLVM}"
           mcpp toolchain default "${MCPP_LLVM}"
           mcpp toolchain list
@@ -253,8 +256,9 @@ jobs:
           path: |
             ~/.xlings
             ~/.mcpp
-          key: hxlings-${{ runner.os }}-${{ runner.arch }}-v1-${{ env.MCPP_VERSION }}-${{ hashFiles('mcpp.toml', 'mcpp.lock') }}
+          key: hxlings-${{ runner.os }}-${{ runner.arch }}-v1-${{ env.MCPP_VERSION }}-${{ env.MCPP_LLVM_MACOS }}-${{ hashFiles('mcpp.toml', 'mcpp.lock') }}
           restore-keys: |
+            hxlings-${{ runner.os }}-${{ runner.arch }}-v1-${{ env.MCPP_VERSION }}-${{ env.MCPP_LLVM_MACOS }}-
             hxlings-${{ runner.os }}-${{ runner.arch }}-v1-${{ env.MCPP_VERSION }}-
             hxlings-${{ runner.os }}-${{ runner.arch }}-v1-
 
@@ -282,6 +286,10 @@ jobs:
       - name: Verify mcpp and xlings
         run: |
           mcpp --version
+          mcpp index update
+          mcpp toolchain install "${MCPP_LLVM_MACOS}"
+          mcpp toolchain default "${MCPP_LLVM_MACOS}"
+          mcpp toolchain list
           xlings interface --version
           xlings interface env
 
@@ -399,8 +407,9 @@ jobs:
           path: |
             ~/.xlings
             ~/.mcpp
-          key: hxlings-${{ runner.os }}-${{ runner.arch }}-v1-${{ env.MCPP_VERSION }}-${{ hashFiles('mcpp.toml', 'mcpp.lock') }}
+          key: hxlings-${{ runner.os }}-${{ runner.arch }}-v1-${{ env.MCPP_VERSION }}-${{ env.MCPP_LLVM }}-${{ hashFiles('mcpp.toml', 'mcpp.lock') }}
           restore-keys: |
+            hxlings-${{ runner.os }}-${{ runner.arch }}-v1-${{ env.MCPP_VERSION }}-${{ env.MCPP_LLVM }}-
             hxlings-${{ runner.os }}-${{ runner.arch }}-v1-${{ env.MCPP_VERSION }}-
             hxlings-${{ runner.os }}-${{ runner.arch }}-v1-
 
@@ -435,6 +444,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           mcpp --version
+          mcpp index update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          mcpp toolchain install "$($env:MCPP_LLVM)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          mcpp toolchain default "$($env:MCPP_LLVM)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          mcpp toolchain list
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xlings interface --version
           xlings interface env
 

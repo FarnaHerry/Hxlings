@@ -54,7 +54,7 @@ View McppInstallToolchainDialogContent(
             .OnChanged([family_idx](std::size_t idx) mutable { family_idx = idx; }),
         TextField(version_input)
             .Label("版本号 (可选)")
-            .Placeholder("例如: 22.1.8 或 16.2.0")
+            .Placeholder("例如: 23.1.6 或 16.2.0")
             .Variant(TextFieldVariant::Outlined)
             .OnChanged([version_input](const TextEditingValue& v) mutable { version_input = v; }),
     }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
