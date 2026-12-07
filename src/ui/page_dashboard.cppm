@@ -99,6 +99,11 @@ View DashboardPage() {
     const bool loading_idx = store->loading_index_versions.Get();
     const bool idx_loaded = store->index_versions_loaded.Get();
 
+    XlingsCompatibilityStatus compat = store->compatibility_status.Get();
+    if (loaded && compat.headline.empty()) {
+        compat = EvaluateXlingsCompatibility(ver, env);
+    }
+
     std::string active_snap_label;
     if (!idx_vers.empty() && !idx_vers.front().current.empty()) {
         active_snap_label = "当前快照: " + idx_vers.front().current;
@@ -129,6 +134,13 @@ View DashboardPage() {
         ver.protocol_version.empty()
             ? View{}
             : StatusBadge("Protocol " + ver.protocol_version, theme.colors.on_surface_variant, sp.muted_bg),
+        (loaded && compat.level == XlingsCompatLevel::LegacyUpgradeRecommended)
+            ? StatusBadge("兼容模式 · 建议升级", sp.warning, sp.warning_bg)
+            : ((loaded && compat.level == XlingsCompatLevel::ForwardCompatMode)
+                   ? StatusBadge("前向兼容模式", sp.info, sp.info_bg)
+                   : ((loaded && compat.level == XlingsCompatLevel::MissingOrUnavailable)
+                          ? StatusBadge("CLI 未就绪", sp.danger, sp.danger_bg)
+                          : View{})),
     }.With(Spacing(8.0F));
 
     View hero_actions = Flow {
@@ -246,6 +258,112 @@ View DashboardPage() {
         }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch))
     );
 
+    View compat_card = View{};
+    if (loaded && compat.level != XlingsCompatLevel::Compatible) {
+        const bool is_missing = compat.level == XlingsCompatLevel::MissingOrUnavailable;
+        const bool is_forward = compat.level == XlingsCompatLevel::ForwardCompatMode;
+        const Color accent = is_missing ? sp.danger : (is_forward ? sp.info : sp.warning);
+        const Color bg = is_missing ? sp.danger_bg : (is_forward ? sp.info_bg : sp.warning_bg);
+        const std::string badge_text = is_missing
+            ? std::string("CLI 不可用")
+            : (is_forward ? std::string("前向兼容") : std::string("推荐升级"));
+
+        View compat_action = View{};
+        if (is_missing) {
+            compat_action = Flow {
+                ActionButton(
+                    "重新检测",
+                    ButtonTone::Secondary,
+                    [store, tasks] { store->RefreshCore(tasks, true); },
+                    !refreshing,
+                    icons::RefreshIcon(),
+                    true
+                ).Key("compat-retry-btn"),
+                ActionButton(
+                    "初始化与诊断",
+                    ButtonTone::Primary,
+                    [store] {
+                        store->settings_tab = 2;
+                        store->active_nav = 7;
+                    },
+                    true,
+                    icons::WrenchIcon(),
+                    true
+                ).Key("compat-setup-btn"),
+            }.With(Spacing(8.0F));
+        } else if (is_forward) {
+            compat_action = Flow {
+                ActionButton(
+                    "检查 Hxlings 更新",
+                    ButtonTone::Secondary,
+                    [store] {
+                        store->settings_tab = 0;
+                        store->active_nav = 7;
+                    },
+                    true,
+                    icons::DownloadIcon(),
+                    true
+                ).Key("compat-check-hxlings-btn"),
+            }.With(Spacing(8.0F));
+        } else {
+            compat_action = Flow {
+                ActionButton(
+                    "升级 xlings",
+                    ButtonTone::Primary,
+                    [store, tasks, toast, dialog] {
+                        dialog.Show(
+                            "升级 xlings CLI",
+                            "将运行 `xlings self update --yes --agent` 更新 xlings 至最新兼容版本。",
+                            "立即升级",
+                            "取消",
+                            [store, tasks, toast] { store->RunSelfUpdateAsync(tasks, toast); },
+                            {}
+                        );
+                    },
+                    true,
+                    icons::DownloadIcon(),
+                    true
+                ).Key("compat-upgrade-xlings-btn"),
+                ActionButton(
+                    "诊断与设置",
+                    ButtonTone::Secondary,
+                    [store] {
+                        store->settings_tab = 2;
+                        store->active_nav = 7;
+                    },
+                    true,
+                    icons::WrenchIcon(),
+                    true
+                ).Key("compat-diag-btn"),
+            }.With(Spacing(8.0F));
+        }
+
+        compat_card = Column {
+            Row {
+                StatusBadge(badge_text, accent, bg),
+                Text(compat.headline, TextRole::Title)
+                    .Style(TextStyle{
+                        .font = Font::System(14.5F).WithWeight(FontWeight::SemiBold),
+                        .foreground = theme.colors.on_surface,
+                    })
+                    .With(Grow(1.0F)),
+            }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
+            Text(compat.summary, TextRole::Body)
+                .Style(TextStyle{
+                    .font = Font::System(12.5F),
+                    .foreground = theme.colors.on_surface_variant,
+                }),
+            std::move(compat_action),
+        }.With(
+            Padding(14.0F),
+            Spacing(8.0F),
+            Background(bg),
+            Border{WithAlpha(accent, 0.35F), 1.0F},
+            CornerRadius(12.0F),
+            CrossAlign(CrossAxisAlignment::Stretch)
+        ).Key("dashboard-compat-banner");
+    }
+
     View stats_row = Row {
         StatCard(
             "已安装软件",
@@ -286,10 +404,14 @@ View DashboardPage() {
         std::vector<View> finding_views;
         for (std::size_t idx = 0; idx < status.findings.size(); ++idx) {
             const auto& f = status.findings[idx];
+            const bool is_notice = (f.severity == "notice" || f.severity == "info");
+            const bool is_warn = (f.severity == "warning" || f.severity == "warn");
+            const Color sev_fg = is_notice ? sp.info : (is_warn ? sp.warning : sp.danger);
+            const Color sev_bg = is_notice ? sp.info_bg : (is_warn ? sp.warning_bg : sp.danger_bg);
             finding_views.push_back(
                 Column {
                     Row {
-                        StatusBadge(f.severity.empty() ? std::string("warning") : f.severity, sp.danger, sp.danger_bg),
+                        StatusBadge(f.severity.empty() ? std::string("warning") : f.severity, sev_fg, sev_bg),
                         Text(f.code, TextRole::Label)
                             .Style(TextStyle{.font = Font::Monospace(12.0F), .foreground = theme.colors.on_surface}),
                         Spacer{}.With(Grow(1.0F)),
@@ -434,6 +556,7 @@ View DashboardPage() {
     return ScrollView(
         Column {
             std::move(hero_card),
+            std::move(compat_card),
             std::move(stats_row),
             std::move(health_card),
             std::move(logs_card),

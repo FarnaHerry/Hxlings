@@ -4,7 +4,7 @@
 
 - **CLI 适配与进程层**：
   - `xlings.types`（`src/xlings_types.cppm`）：核心领域结构体（包、SubOS、索引、配置、Profile、搜索结果等）。
-  - `xlings.parser`（`src/xlings_parser.cppm` 聚合 `src/xlings_parser_{common,packages,subos}.cppm`）：NDJSON / JSON 解析、空白规范化、`SplitPackageSpec`、版本比较、时间戳格式化及批量清理/更新计划推导。
+  - `xlings.parser`（`src/xlings_parser.cppm` 聚合 `src/xlings_parser_{common,packages,subos}.cppm`）：NDJSON / JSON 非抛异常解析、空白规范化、`SplitPackageSpec`、版本比较、时间戳格式化、`xlings` 协议兼容性评估（`EvaluateXlingsCompatibility`，支持旧版升级建议、缺失兜底与 `> 1.20` 前向兼容）及批量清理/更新计划推导。
   - `xlings.process`（`src/xlings_process.cppm`、`src/xlings_process_env.cppm`、`src/xlings_process_win32.cppm`）：基于 `mcpplibs.os` 定位 `xlings` 二进制并流式派生子进程（支持 `ActiveProcessControl` 取消与 Windows `CreateProcessW`/`CREATE_NO_WINDOW` 无闪烁启动，并用 `Win32EnvGuard`/`Win32HandleGuard`/`PidResetGuard` 保证异常安全），并提供跨平台默认浏览器拉起 `OpenExternalUrl`、本地路径打开 `OpenLocalPath` 与脱离式重启 `LaunchDetachedExecutable`。
   - `xlings.client`（`src/xlings_client.cppm`）：封装所有 `xlings` 读写命令，将进程输出映射为强类型结果或结构化事件。
 - **LubanOS 与多环境编排层**：

@@ -38,14 +38,22 @@ void XlingsStore::RefreshCore(TaskScope tasks, bool force) {
     // 1. Fast Env + Version (~10ms) -> marks initial_loaded so shell renders immediately
     tasks.Launch([self, client, seq, finish_one]() -> Task<void> {
         CoreEnvSnapshot snap = co_await RunWorker([client]() -> CoreEnvSnapshot {
-            return CoreEnvSnapshot{
-                .version_info = client.QueryVersion(),
-                .env = client.QueryEnv(),
-            };
+            CoreEnvSnapshot out;
+            try {
+                out.version_info = client.QueryVersion();
+                out.env = client.QueryEnv();
+                if (out.env.binary_path.empty()) {
+                    out.env.binary_path = client.BinaryPath();
+                }
+            } catch (...) {
+            }
+            return out;
         });
         if (self->core_refresh_seq_.load(std::memory_order_acquire) == seq) {
             self->version_info = std::move(snap.version_info);
             self->env = std::move(snap.env);
+            self->compatibility_status =
+                EvaluateXlingsCompatibility(self->version_info.Get(), self->env.Get());
             self->initial_loaded = true;
             self->NotifyTrayStateChanged();
         }
@@ -55,7 +63,11 @@ void XlingsStore::RefreshCore(TaskScope tasks, bool force) {
     // 2. System status (~163ms)
     tasks.Launch([self, client, seq, finish_one]() -> Task<void> {
         SystemStatus snap = co_await RunWorker([client]() -> SystemStatus {
-            return client.QuerySystemStatus();
+            try {
+                return client.QuerySystemStatus();
+            } catch (...) {
+                return {};
+            }
         });
         if (self->core_refresh_seq_.load(std::memory_order_acquire) == seq) {
             self->system_status = std::move(snap);
@@ -67,8 +79,11 @@ void XlingsStore::RefreshCore(TaskScope tasks, bool force) {
     tasks.Launch([self, tasks, client, seq, finish_one]() -> Task<void> {
         CorePackagesSnapshot snap = co_await RunWorker([client]() -> CorePackagesSnapshot {
             CorePackagesSnapshot s;
-            s.installed_raw = client.ListInstalledPackages();
-            s.installed_groups = GroupInstalledPackages(s.installed_raw);
+            try {
+                s.installed_raw = client.ListInstalledPackages();
+                s.installed_groups = GroupInstalledPackages(s.installed_raw);
+            } catch (...) {
+            }
             return s;
         });
         if (self->core_refresh_seq_.load(std::memory_order_acquire) == seq) {
@@ -101,10 +116,13 @@ void XlingsStore::RefreshCore(TaskScope tasks, bool force) {
     // 4. SubOS + Shims (~84ms)
     tasks.Launch([self, tasks, client, seq, finish_one]() -> Task<void> {
         CoreSubosSnapshot snap = co_await RunWorker([client]() -> CoreSubosSnapshot {
-            return CoreSubosSnapshot{
-                .subos_list = client.ListSubos(),
-                .active_shims = client.ListSubosShims(),
-            };
+            CoreSubosSnapshot s;
+            try {
+                s.subos_list = client.ListSubos();
+                s.active_shims = client.ListSubosShims();
+            } catch (...) {
+            }
+            return s;
         });
         if (self->core_refresh_seq_.load(std::memory_order_acquire) == seq) {
             self->subos_list = std::move(snap.subos_list);
@@ -146,10 +164,13 @@ void XlingsStore::RefreshCore(TaskScope tasks, bool force) {
     // 5. Repos + Recent Logs (~42ms)
     tasks.Launch([self, client, seq, finish_one]() -> Task<void> {
         CoreReposLogsSnapshot snap = co_await RunWorker([client]() -> CoreReposLogsSnapshot {
-            return CoreReposLogsSnapshot{
-                .repos = client.ListRepos(),
-                .recent_logs = client.QuerySelfLog(25),
-            };
+            CoreReposLogsSnapshot s;
+            try {
+                s.repos = client.ListRepos();
+                s.recent_logs = client.QuerySelfLog(25);
+            } catch (...) {
+            }
+            return s;
         });
         if (self->core_refresh_seq_.load(std::memory_order_acquire) == seq) {
             self->repos = std::move(snap.repos);
@@ -225,12 +246,16 @@ void XlingsStore::RefreshIndexes(TaskScope tasks, bool force) {
 
     if (!loading_indexes.Get() && (force || !indexes_loaded.Get())) {
         loading_indexes = true;
-        tasks.Launch([self, client]() -> Task<void> {
-            IndexesLocalSnapshot snap = co_await RunWorker([client]() -> IndexesLocalSnapshot {
-                return IndexesLocalSnapshot{
-                    .repos = client.ListRepos(),
-                    .local_xpkgs = client.ListLocalXpkgs(),
-                };
+        const XlingsVersionInfo ver_snap = version_info.Get();
+        tasks.Launch([self, client, ver_snap]() -> Task<void> {
+            IndexesLocalSnapshot snap = co_await RunWorker([client, ver_snap]() -> IndexesLocalSnapshot {
+                IndexesLocalSnapshot out;
+                try {
+                    out.repos = client.ListRepos();
+                    out.local_xpkgs = client.ListLocalXpkgs(&ver_snap);
+                } catch (...) {
+                }
+                return out;
             });
             self->repos = std::move(snap.repos);
             self->local_xpkgs = std::move(snap.local_xpkgs);
@@ -243,7 +268,11 @@ void XlingsStore::RefreshIndexes(TaskScope tasks, bool force) {
         loading_index_versions = true;
         tasks.Launch([self, client]() -> Task<void> {
             std::vector<IndexRepoVersions> snap = co_await RunWorker([client]() {
-                return client.ListIndexVersions();
+                try {
+                    return client.ListIndexVersions();
+                } catch (...) {
+                    return std::vector<IndexRepoVersions>{};
+                }
             });
             self->index_versions = std::move(snap);
             self->loading_index_versions = false;

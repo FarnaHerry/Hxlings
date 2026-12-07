@@ -109,6 +109,7 @@ public:
 
     // Environment & Dashboard
     State<XlingsVersionInfo> version_info{XlingsVersionInfo{}};
+    State<XlingsCompatibilityStatus> compatibility_status{XlingsCompatibilityStatus{}};
     State<XlingsEnv> env{XlingsEnv{}};
     State<SystemStatus> system_status{SystemStatus{}};
     State<std::vector<SelfLogEntry>> recent_logs{std::vector<SelfLogEntry>{}};
@@ -430,7 +431,21 @@ public:
                         });
                     };
 
-                    return worker_fn(emit_event, emit_line, ctrl);
+                    try {
+                        return worker_fn(emit_event, emit_line, ctrl);
+                    } catch (const std::exception& e) {
+                        CommandOutcome err;
+                        err.ok = false;
+                        err.exit_code = -1;
+                        err.error_message = e.what();
+                        return err;
+                    } catch (...) {
+                        CommandOutcome err;
+                        err.ok = false;
+                        err.exit_code = -1;
+                        err.error_message = "Unexpected worker exception";
+                        return err;
+                    }
                 }
             );
 

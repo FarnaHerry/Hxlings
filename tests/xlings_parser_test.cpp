@@ -708,6 +708,76 @@ void TestDoctorOutcomeAndCliErrorSummary() {
                   out.status_message.find("broken payload") != std::string::npos,
               "FinalizeDoctorOutcome handles alert-prefixed (! ✗) findings cleanly");
     }
+    // 11. xlings 2026.12.5.3 prefixed CLI usage errors (xlings: unknown option: ...)
+    {
+        const std::string raw =
+            "xlings: unknown option: --nonexistent-flag\n"
+            "xlings: see 'xlings self doctor --help'\n";
+        const std::string summary = ExtractCliErrorSummary(raw);
+        Check(summary == "xlings: unknown option: --nonexistent-flag",
+              "ExtractCliErrorSummary extracts xlings: unknown option line");
+
+        const DoctorReportSummary ds = ParseDoctorOutput(raw);
+        Check(ds.has_cli_error && !ds.has_report,
+              "ParseDoctorOutput classifies xlings: unknown option as CLI error");
+    }
+}
+
+void TestVersionCompatibilityAndLocalRecipes() {
+    Check(ParseCliVersionText("xlings 2026.12.5.3\n") == "2026.12.5.3",
+          "ParseCliVersionText parses standard CLI version output");
+    Check(ParseCliVersionText("xlings.exe 2025.11.01\n") == "2025.11.01",
+          "ParseCliVersionText parses Windows exe version output");
+    Check(ParseCliVersionText("not a version").empty(),
+          "ParseCliVersionText returns empty on non-version text");
+
+    const XlingsVersionInfo v120{
+        .version = "2026.12.5.3",
+        .protocol_version = "1.20",
+        .capabilities = {"env", "system_status", "list_packages", "list_subos", "list_repos", "local_recipes", "self_doctor"},
+        .features = {"payload_status", "sync_index"},
+    };
+    Check(HasXlingsCapability(v120, "local_recipes"), "HasXlingsCapability finds local_recipes");
+    Check(!HasXlingsCapability(v120, "nonexistent_cap"), "HasXlingsCapability returns false for missing cap");
+    Check(HasXlingsFeature(v120, "sync_index"), "HasXlingsFeature finds sync_index");
+
+    const XlingsEnv env{.xlings_home = "/home/demo/.xlings", .binary_path = "/home/demo/.xlings/bin/xlings"};
+
+    const auto compat_ok = EvaluateXlingsCompatibility(v120, env);
+    Check(compat_ok.level == XlingsCompatLevel::Compatible && !compat_ok.upgrade_recommended && !compat_ok.forward_compat,
+          "EvaluateXlingsCompatibility marks 2026.12.5.3 / 1.20 as Compatible");
+
+    const XlingsVersionInfo v118{
+        .version = "2026.11.22.1",
+        .protocol_version = "1.18",
+        .capabilities = {"env", "system_status", "list_packages", "list_subos", "list_repos"},
+    };
+    const auto compat_old = EvaluateXlingsCompatibility(v118, env);
+    Check(compat_old.level == XlingsCompatLevel::LegacyUpgradeRecommended && compat_old.upgrade_recommended,
+          "EvaluateXlingsCompatibility recommends upgrade for older protocol/version");
+
+    const XlingsVersionInfo v_future{
+        .version = "2027.03.01.1",
+        .protocol_version = "1.25",
+        .capabilities = {"env", "system_status", "list_packages", "list_subos", "list_repos"},
+    };
+    const auto compat_future = EvaluateXlingsCompatibility(v_future, env);
+    Check(compat_future.level == XlingsCompatLevel::ForwardCompatMode && compat_future.forward_compat && !compat_future.upgrade_recommended,
+          "EvaluateXlingsCompatibility enables ForwardCompatMode for newer protocol");
+
+    const auto compat_missing = EvaluateXlingsCompatibility(XlingsVersionInfo{}, XlingsEnv{});
+    Check(compat_missing.level == XlingsCompatLevel::MissingOrUnavailable && compat_missing.binary_missing,
+          "EvaluateXlingsCompatibility reports MissingOrUnavailable when CLI is absent");
+
+    const std::string recipes_ndjson =
+        R"({"dataKind":"local_recipes","kind":"data","payload":{"recipes":[{"name":"mytool","path":"/tmp/local/pkgs/m/mytool.lua","source":"/home/dev/my recipes/mytool.lua","status":"modified","tracked":true,"version":"1.2.3"}]}})"
+        "\n"
+        R"({"exitCode":0,"kind":"result"})";
+    const auto recipes = ParseLocalRecipesEvents(ParseNdjsonLines(recipes_ndjson));
+    Check(recipes.size() == 1 && recipes[0].name == "mytool" && recipes[0].version == "1.2.3" &&
+              recipes[0].status == "modified" && recipes[0].source == "/home/dev/my recipes/mytool.lua" &&
+              recipes[0].path == "/tmp/local/pkgs/m/mytool.lua" && recipes[0].tracked,
+          "ParseLocalRecipesEvents parses structured local_recipes including paths with spaces");
 }
 
 } // namespace
@@ -728,6 +798,7 @@ int main() {
     TestSubosGovernanceAndFormatParsers();
     TestTimestampParsingAndFormatting();
     TestDoctorOutcomeAndCliErrorSummary();
+    TestVersionCompatibilityAndLocalRecipes();
 
     if (failures == 0) {
         std::println("All parser tests passed.");

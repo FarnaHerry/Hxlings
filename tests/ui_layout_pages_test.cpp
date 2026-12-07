@@ -547,6 +547,61 @@ void AuditAllPagesAtViewport(
     ui.Pump();
 }
 
+void TestCompatibilityBannerModes(AuditContext& ctx, UiTest& ui, const std::shared_ptr<XlingsStore>& store) {
+    const auto saved_ver = store->version_info.Get();
+    const auto saved_compat = store->compatibility_status.Get();
+    const auto saved_env = store->env.Get();
+
+    SafeTap(ctx, "Compat[Nav]", ui.Find(UiSelector::Key("nav-dashboard")), "nav-dashboard");
+    ui.Pump();
+
+    // 1. Legacy version -> upgrade recommendation banner at 1180x760 and 880x560
+    store->compatibility_status = EvaluateXlingsCompatibility(saved_ver, saved_env);
+    ui.Pump();
+    if (!ui.Find(UiSelector::Key("dashboard-compat-banner")).Exists() ||
+        !ui.Find(UiSelector::Key("compat-upgrade-xlings-btn")).Exists()) {
+        ctx.Flag("Compat[Legacy]", "Expected upgrade recommendation banner for legacy xlings version");
+    }
+    AuditCurrentScreen(ctx, ui, 1180.0F, 760.0F, "Compat(Legacy)", "page-dashboard");
+
+    ui.SetWindowMetrics({.viewport = {880.0F, 560.0F}});
+    ui.Pump();
+    AuditCurrentScreen(ctx, ui, 880.0F, 560.0F, "Compat(Legacy-880)", "page-dashboard");
+
+    // 2. Forward compatibility mode -> info banner
+    store->version_info = XlingsVersionInfo{.version = "2027.01.01.1", .protocol_version = "1.25"};
+    store->compatibility_status = EvaluateXlingsCompatibility(store->version_info.Get(), saved_env);
+    ui.Pump();
+    if (!ui.Find(UiSelector::Key("compat-check-hxlings-btn")).Exists()) {
+        ctx.Flag("Compat[Forward]", "Expected forward-compat banner for newer protocol");
+    }
+    AuditCurrentScreen(ctx, ui, 880.0F, 560.0F, "Compat(Forward-880)", "page-dashboard");
+
+    // 3. Missing CLI -> warning/danger banner without crash
+    store->version_info = XlingsVersionInfo{};
+    store->env = XlingsEnv{};
+    store->compatibility_status = EvaluateXlingsCompatibility(XlingsVersionInfo{}, XlingsEnv{});
+    ui.Pump();
+    if (!ui.Find(UiSelector::Key("compat-retry-btn")).Exists()) {
+        ctx.Flag("Compat[Missing]", "Expected missing-CLI banner when xlings binary is absent");
+    }
+    AuditCurrentScreen(ctx, ui, 880.0F, 560.0F, "Compat(Missing-880)", "page-dashboard");
+
+    // 4. Compatible 2026.12.5.3 / 1.20 -> banner hidden
+    store->version_info = XlingsVersionInfo{.version = "2026.12.5.3", .protocol_version = "1.20"};
+    store->env = saved_env;
+    store->compatibility_status = EvaluateXlingsCompatibility(store->version_info.Get(), saved_env);
+    ui.Pump();
+    if (ui.Find(UiSelector::Key("dashboard-compat-banner")).Exists()) {
+        ctx.Flag("Compat[Compatible]", "Compatibility banner should hide when CLI matches protocol 1.20");
+    }
+
+    ui.SetWindowMetrics({.viewport = {1180.0F, 760.0F}});
+    store->version_info = saved_ver;
+    store->compatibility_status = saved_compat;
+    ui.Pump();
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -583,6 +638,7 @@ int main(int argc, char** argv) {
     AuditContext ctx;
     AuditAllPagesAtViewport(ctx, ui, store, 1180.0F, 760.0F);
     AuditAllPagesAtViewport(ctx, ui, store, 880.0F, 560.0F);
+    TestCompatibilityBannerModes(ctx, ui, store);
 
     // Spot check 1440x900
     ui.SetWindowMetrics({.viewport = {1440.0F, 900.0F}});

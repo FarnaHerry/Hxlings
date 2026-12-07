@@ -92,11 +92,8 @@ std::vector<std::string> JsonStringArray(const json& obj, std::string_view key) 
 std::optional<json> TryParseJsonObject(std::string_view raw) {
     const std::string trimmed = TrimCopy(raw);
     if (trimmed.empty() || trimmed.front() != '{') return std::nullopt;
-    try {
-        json parsed = json::parse(trimmed);
-        if (parsed.is_object()) return parsed;
-    } catch (...) {
-    }
+    json parsed = json::parse(trimmed, nullptr, false);
+    if (!parsed.is_discarded() && parsed.is_object()) return parsed;
     return std::nullopt;
 }
 
@@ -331,6 +328,14 @@ void ForEachTrimmedLine(std::string_view raw, Fn&& fn) {
 bool IsTier1ErrorLine(std::string_view line) {
     if (StartsWithAsciiIcase(line, "[error]") || StartsWithAsciiIcase(line, "error:")) return true;
     if (ContainsAsciiIcase(line, "refused:") || ContainsAsciiIcase(line, "failed (exit")) return true;
+    if (StartsWithAsciiIcase(line, "xlings:") &&
+        !StartsWithAsciiIcase(line, "xlings: see '") &&
+        (ContainsAsciiIcase(line, "unknown ") || ContainsAsciiIcase(line, "invalid") ||
+         ContainsAsciiIcase(line, "error") || ContainsAsciiIcase(line, "failed") ||
+         ContainsAsciiIcase(line, "refused") || ContainsAsciiIcase(line, "missing") ||
+         ContainsAsciiIcase(line, "cannot ") || ContainsAsciiIcase(line, "unable "))) {
+        return true;
+    }
     return StartsWithAsciiIcase(line, "[xlings:") &&
            (ContainsAsciiIcase(line, "refused") || ContainsAsciiIcase(line, "not found") ||
             ContainsAsciiIcase(line, "error") || ContainsAsciiIcase(line, "failed"));
@@ -632,7 +637,8 @@ DoctorReportSummary ParseDoctorOutput(std::string_view raw_output) {
     DoctorReportSummary summary;
     parser_detail::ForEachTrimmedLine(raw_output, [&](const std::string& line) {
         const std::string_view effective = parser_detail::StripAlertPrefix(line);
-        if (parser_detail::ContainsAsciiIcase(line, "xlings self doctor") ||
+        if ((parser_detail::ContainsAsciiIcase(line, "xlings self doctor") &&
+             !parser_detail::StartsWithAsciiIcase(line, "xlings: see ")) ||
             parser_detail::StartsWithAsciiIcase(line, "deep audit") ||
             parser_detail::StartsWithAsciiIcase(line, "isolation on this host") ||
             parser_detail::StartsWithAsciiIcase(line, "dry run:") ||
@@ -644,7 +650,10 @@ DoctorReportSummary ParseDoctorOutput(std::string_view raw_output) {
         }
         if (parser_detail::StartsWithAsciiIcase(line, "[error] unknown option") ||
             parser_detail::StartsWithAsciiIcase(line, "[error] invalid") ||
-            parser_detail::StartsWithAsciiIcase(line, "[error] unknown command")) {
+            parser_detail::StartsWithAsciiIcase(line, "[error] unknown command") ||
+            parser_detail::StartsWithAsciiIcase(line, "xlings: unknown option") ||
+            parser_detail::StartsWithAsciiIcase(line, "xlings: invalid") ||
+            parser_detail::StartsWithAsciiIcase(line, "xlings: unknown command")) {
             summary.has_cli_error = true;
         }
         if (effective.starts_with("\xe2\x9c\x97") || effective.starts_with("\xe2\x9a\xa0")) {

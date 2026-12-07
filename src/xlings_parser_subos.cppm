@@ -366,6 +366,32 @@ ConfigSnapshot ParseConfigText(std::string_view text) {
     return cfg;
 }
 
+std::vector<LocalXpkg> ParseLocalRecipesEvents(const std::vector<NdjsonEvent>& events) {
+    std::vector<LocalXpkg> out;
+    for (const auto& ev : events) {
+        if (ev.kind != "data" || ev.data_kind != "local_recipes") continue;
+        const auto obj = subos_parser_detail::TryParseJsonObject(ev.raw_line);
+        if (!obj || !obj->contains("payload") || !(*obj)["payload"].is_object()) continue;
+        const auto& pl = (*obj)["payload"];
+        if (!pl.contains("recipes") || !pl["recipes"].is_array()) continue;
+        out.clear();
+        for (const auto& r : pl["recipes"]) {
+            if (!r.is_object()) continue;
+            LocalXpkg item;
+            item.name = subos_parser_detail::JsonString(r, "name");
+            item.version = subos_parser_detail::JsonString(r, "version");
+            item.status = subos_parser_detail::JsonString(r, "status");
+            item.source = subos_parser_detail::JsonString(r, "source");
+            item.path = subos_parser_detail::JsonString(r, "path");
+            item.tracked = subos_parser_detail::JsonBool(r, "tracked", true);
+            if (!item.name.empty()) {
+                out.push_back(std::move(item));
+            }
+        }
+    }
+    return out;
+}
+
 std::vector<LocalXpkg> ParseLocalXpkgTable(std::string_view text) {
     std::vector<LocalXpkg> out;
     std::size_t start = 0;
@@ -608,14 +634,11 @@ std::vector<SubosSessionItem> ParseSubosPsJson(std::string_view raw) {
                 out.push_back(subos_parser_detail::ParseSubosSessionObj(*obj, line));
             }
         } else if (!line.empty() && line.front() == '[') {
-            try {
-                auto arr = subos_parser_detail::json::parse(line);
-                if (arr.is_array()) {
-                    for (const auto& el : arr) {
-                        if (el.is_object()) out.push_back(subos_parser_detail::ParseSubosSessionObj(el, {}));
-                    }
+            auto arr = subos_parser_detail::json::parse(line, nullptr, false);
+            if (!arr.is_discarded() && arr.is_array()) {
+                for (const auto& el : arr) {
+                    if (el.is_object()) out.push_back(subos_parser_detail::ParseSubosSessionObj(el, {}));
                 }
-            } catch (...) {
             }
         }
         if (nl == std::string_view::npos) break;
@@ -642,14 +665,11 @@ std::vector<SubosRequestItem> ParseSubosRequestsJson(std::string_view raw) {
                 }
             }
         } else if (!line.empty() && line.front() == '[') {
-            try {
-                auto arr = subos_parser_detail::json::parse(line);
-                if (arr.is_array()) {
-                    for (const auto& el : arr) {
-                        if (el.is_object()) out.push_back(subos_parser_detail::ParseSubosRequestObj(el, {}));
-                    }
+            auto arr = subos_parser_detail::json::parse(line, nullptr, false);
+            if (!arr.is_discarded() && arr.is_array()) {
+                for (const auto& el : arr) {
+                    if (el.is_object()) out.push_back(subos_parser_detail::ParseSubosRequestObj(el, {}));
                 }
-            } catch (...) {
             }
         }
         if (nl == std::string_view::npos) break;

@@ -379,6 +379,14 @@ View IndexesPage() {
                     true
                 ),
                 ActionButton(
+                    "清理被拒配方",
+                    ButtonTone::Secondary,
+                    [store, tasks, toast] { store->ClearLocalXpkgsAsync(tasks, toast, "refused"); },
+                    !local_xpkgs.empty(),
+                    icons::WrenchIcon(),
+                    true
+                ),
+                ActionButton(
                     "清空全部配方",
                     ButtonTone::Danger,
                     [dialog, store, tasks, toast] {

@@ -9,7 +9,7 @@ import xlings.process;
 
 export namespace hxlings {
 
-inline constexpr std::string_view kAppVersion = "0.2.0";
+inline constexpr std::string_view kAppVersion = "0.2.1";
 inline constexpr std::string_view kAppReleaseApiUrl =
     "https://api.github.com/repos/FarnaHerry/Hxlings/releases/latest";
 inline constexpr std::string_view kAppReleasePageUrl =
@@ -255,8 +255,8 @@ bool IsNewerAppVersion(std::string_view current, std::string_view candidate) {
 
 std::optional<AppReleaseInfo> ParseGitHubLatestReleaseJson(std::string_view json_body) {
     try {
-        const auto doc = nlohmann::json::parse(json_body);
-        if (!doc.is_object()) return std::nullopt;
+        const auto doc = nlohmann::json::parse(json_body, nullptr, false);
+        if (doc.is_discarded() || !doc.is_object()) return std::nullopt;
 
         auto str_field = [&](std::string_view key) -> std::string {
             const auto it = doc.find(std::string(key));

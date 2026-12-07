@@ -8,6 +8,10 @@ import xlings.parser.common;
 
 export namespace hxlings {
 
+inline constexpr std::string_view kMinSupportedXlingsProtocol = "1.18";
+inline constexpr std::string_view kRecommendedXlingsProtocol = "1.20";
+inline constexpr std::string_view kRecommendedXlingsVersion = "2026.12.5.3";
+
 XlingsVersionInfo ParseVersionJson(std::string_view text) {
     XlingsVersionInfo info;
     std::size_t start = 0;
@@ -26,6 +30,108 @@ XlingsVersionInfo ParseVersionJson(std::string_view text) {
         start = nl + 1;
     }
     return info;
+}
+
+std::string ParseCliVersionText(std::string_view text) {
+    std::size_t start = 0;
+    while (start < text.size()) {
+        const std::size_t nl = text.find('\n', start);
+        const std::size_t end = (nl == std::string_view::npos) ? text.size() : nl;
+        const std::string line = parser_detail::TrimCopy(text.substr(start, end - start));
+        if (!line.empty()) {
+            std::istringstream iss(line);
+            std::string tok1, tok2;
+            if (iss >> tok1) {
+                if ((tok1 == "xlings" || tok1 == "xlings.exe") && (iss >> tok2)) {
+                    if (!tok2.empty() && tok2.front() >= '0' && tok2.front() <= '9') {
+                        return tok2;
+                    }
+                } else if (!tok1.empty() && tok1.front() >= '0' && tok1.front() <= '9') {
+                    return tok1;
+                }
+            }
+        }
+        if (nl == std::string_view::npos) break;
+        start = nl + 1;
+    }
+    return {};
+}
+
+bool HasXlingsCapability(const XlingsVersionInfo& info, std::string_view capability) {
+    return std::ranges::find(info.capabilities, capability) != info.capabilities.end();
+}
+
+bool HasXlingsFeature(const XlingsVersionInfo& info, std::string_view feature) {
+    return std::ranges::find(info.features, feature) != info.features.end();
+}
+
+XlingsCompatibilityStatus EvaluateXlingsCompatibility(
+    const XlingsVersionInfo& info,
+    const XlingsEnv& env = {}
+) {
+    XlingsCompatibilityStatus st;
+    st.cli_version = info.version;
+    st.protocol_version = info.protocol_version;
+    st.recommended_cli_version = std::string(kRecommendedXlingsVersion);
+    st.recommended_protocol = std::string(kRecommendedXlingsProtocol);
+
+    if (info.version.empty() && info.protocol_version.empty()) {
+        if (env.binary_path.empty() && env.xlings_home.empty()) {
+            st.level = XlingsCompatLevel::MissingOrUnavailable;
+            st.binary_missing = true;
+            st.upgrade_recommended = true;
+            st.headline = "未检测到可用的 xlings CLI";
+            st.summary = "Hxlings 已安全启动且不会闪退。请确认 xlings 已安装并位于 PATH 或 ~/.xlings/bin 中，推荐版本 " +
+                         st.recommended_cli_version + "（协议 " + st.recommended_protocol + "）。";
+        } else {
+            st.level = XlingsCompatLevel::LegacyUpgradeRecommended;
+            st.upgrade_recommended = true;
+            st.headline = "当前 xlings CLI 版本过旧或未返回协议信息";
+            st.summary = "已自动进入兼容模式运行，部分新接口受限。推荐升级到 xlings " +
+                         st.recommended_cli_version + "（协议 " + st.recommended_protocol + "）。";
+        }
+        return st;
+    }
+
+    if (!info.capabilities.empty()) {
+        for (const std::string_view req : {"env", "system_status", "list_packages", "list_subos", "list_repos"}) {
+            if (!HasXlingsCapability(info, req)) {
+                st.missing_capabilities.emplace_back(req);
+            }
+        }
+    }
+
+    const bool has_proto = !info.protocol_version.empty();
+    const int proto_cmp_max = has_proto ? CompareVersionStrings(info.protocol_version, kRecommendedXlingsProtocol) : -1;
+    const int proto_cmp_min = has_proto ? CompareVersionStrings(info.protocol_version, kMinSupportedXlingsProtocol) : -1;
+    const int ver_cmp = !info.version.empty() ? CompareVersionStrings(info.version, kRecommendedXlingsVersion) : -1;
+
+    if (has_proto && proto_cmp_max > 0) {
+        st.level = XlingsCompatLevel::ForwardCompatMode;
+        st.forward_compat = true;
+        st.headline = "检测到更新版 xlings CLI（协议 " + info.protocol_version + "）";
+        st.summary = "Hxlings 已验证适配至协议 " + st.recommended_protocol +
+                     "（xlings " + st.recommended_cli_version +
+                     "），当前已启用前向兼容模式保障稳定运行；如遇到新增协议字段未展示，建议同步更新 Hxlings。";
+        return st;
+    }
+
+    if (!has_proto || proto_cmp_min < 0 || proto_cmp_max < 0 || ver_cmp < 0 || !st.missing_capabilities.empty()) {
+        st.level = XlingsCompatLevel::LegacyUpgradeRecommended;
+        st.upgrade_recommended = true;
+        const std::string cur_ver = info.version.empty() ? std::string("未知版本") : info.version;
+        const std::string cur_proto = has_proto ? info.protocol_version : std::string("无协议");
+        st.headline = "检测到旧版 xlings (" + cur_ver + " / 协议 " + cur_proto + ")，推荐升级";
+        st.summary = "当前正在兼容模式下稳定运行（低版本协议接口已自动降级适配）。推荐升级到 xlings " +
+                     st.recommended_cli_version + "（协议 " + st.recommended_protocol +
+                     "）以获取完整功能与最新修复。";
+        return st;
+    }
+
+    st.level = XlingsCompatLevel::Compatible;
+    st.headline = "xlings CLI 版本兼容 (" + info.version + " / 协议 " + info.protocol_version + ")";
+    st.summary = "当前 xlings CLI 与 Hxlings 完全兼容。";
+    return st;
 }
 
 XlingsEnv ParseEnvEvents(const std::vector<NdjsonEvent>& events) {

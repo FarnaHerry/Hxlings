@@ -75,3 +75,7 @@
 19. **`mcpp 2026.11.27.1` Linux ELF 运行时闭包校验因 `glib`/`fontconfig` 链接与加载路径不一致失败**
     - **现象**：HuxerUI 的 `pkg-config` 为 `xim:glib@2.88.3` 与 `xim:fontconfig@2.15.0.1`（其 `.pc` 含 `lib/x86_64-linux-gnu` 而实际 `.so` 在 `lib/`）生成的链接参数导致 `libfontconfig.so.1` 回退链接到宿主 `/usr/lib64/libfontconfig.so`，且 `RPATH` 指向 `subos/default/lib`（激活 `glib@2.80.0`），触发 `runtime closure validation failed (proven Linux ELF defect)`；修改链接参数后若未 `mcpp clean`，测试二进制仍保留旧链接缓存。
     - **解决**：在 `mcpp.toml` 的 Linux `[xlings.workspace]` 中显式声明 `"xim:fontconfig" = "2.15.0.1"` 与 `"xim:glib" = "2.88.3"`，并在 `build.mcpp` 的 `configure_linux_xpkg_runtime_closure()` 为两者追加 `lib/` 的 `link_search` 与 `-Wl,-rpath`，变更后执行 `mcpp clean && mcpp build && mcpp test`。
+
+20. **`xlings 2026.12.5.3`（协议 `1.20`）错误输出前缀与 `local_recipes` 协议变更**
+    - **现象**：新版 `xlings` 将部分 CLI 参数错误由 `[error] unknown option: ...` 改为 `xlings: unknown option: ...` + `xlings: see 'xlings self doctor --help'`，旧 `IsTier1ErrorLine` 会漏提错误摘要，且 `ParseDoctorOutput` 会误把 `xlings: see 'xlings self doctor --help'` 识别为诊断报告；同时新增 `interface local_recipes` 能力与 `config --clear-xpkg refused`。
+    - **解决**：`src/xlings_parser_common.cppm` 兼容匹配 `xlings:` 错误行并排除 `xlings: see ` 帮助提示行；`XlingsClient::ListLocalXpkgs` 按 `version_info->capabilities` 优先走 `local_recipes` 结构化 JSON（避免路径含空格截断），低版本自动回退 `config --list-xpkg --agent`；`XlingsStore` 后台 `RunWorker` 与启动钩子统一捕获异常并计算 `compatibility_status`，确保任意版本 CLI 或异常环境均不闪退。

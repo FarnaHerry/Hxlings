@@ -117,8 +117,14 @@ public:
     }
 
     XlingsVersionInfo QueryVersion() const {
+        if (binary_path_.empty()) return {};
         const ProcessResult proc = RunProcessStreaming({binary_path_, "interface", "--version"});
-        return ParseVersionJson(proc.raw_output);
+        XlingsVersionInfo info = ParseVersionJson(proc.raw_output);
+        if (info.version.empty()) {
+            const ProcessResult cli_proc = RunProcessStreaming({binary_path_, "--version"});
+            info.version = ParseCliVersionText(cli_proc.raw_output);
+        }
+        return info;
     }
 
     XlingsEnv QueryEnv() const {
@@ -222,7 +228,17 @@ public:
         return ParseConfigText(out.raw_output);
     }
 
-    std::vector<LocalXpkg> ListLocalXpkgs() const {
+    std::vector<LocalXpkg> ListLocalXpkgs(const XlingsVersionInfo* version_info = nullptr) const {
+        const bool supports_local_recipes =
+            version_info == nullptr ||
+            version_info->capabilities.empty() ||
+            HasXlingsCapability(*version_info, "local_recipes");
+        if (supports_local_recipes) {
+            const CommandOutcome iface_out = RunInterface("local_recipes", {{"action", "list"}});
+            if (iface_out.ok) {
+                return ParseLocalRecipesEvents(iface_out.events);
+            }
+        }
         const CommandOutcome out = RunCli({"config", "--list-xpkg", "--agent"});
         return ParseLocalXpkgTable(out.raw_output);
     }
@@ -314,12 +330,8 @@ public:
         EventCallback on_event = {},
         std::shared_ptr<ActiveProcessControl> control = nullptr
     ) const {
-        return RunInterface(
-            "use_version",
-            {{"target", std::string(plain_name)}, {"version", std::string(version)}},
-            std::move(on_event),
-            std::move(control)
-        );
+        return RunInterface("use_version", {{"target", std::string(plain_name)}, {"version", std::string(version)}},
+                            std::move(on_event), std::move(control));
     }
 
     CommandOutcome CreateSubos(
@@ -346,12 +358,8 @@ public:
         EventCallback on_event = {},
         std::shared_ptr<ActiveProcessControl> control = nullptr
     ) const {
-        return RunInterface(
-            "remove_subos",
-            {{"name", std::string(name)}, {"yes", true}},
-            std::move(on_event),
-            std::move(control)
-        );
+        return RunInterface("remove_subos", {{"name", std::string(name)}, {"yes", true}},
+                            std::move(on_event), std::move(control));
     }
 
     CommandOutcome StartSubosSession(
@@ -403,12 +411,8 @@ public:
         EventCallback on_event = {},
         std::shared_ptr<ActiveProcessControl> control = nullptr
     ) const {
-        return RunInterface(
-            "add_repo",
-            {{"name", std::string(name)}, {"url", std::string(url)}},
-            std::move(on_event),
-            std::move(control)
-        );
+        return RunInterface("add_repo", {{"name", std::string(name)}, {"url", std::string(url)}},
+                            std::move(on_event), std::move(control));
     }
 
     CommandOutcome RemoveRepo(
@@ -433,11 +437,8 @@ public:
         LineCallback on_line = {},
         std::shared_ptr<ActiveProcessControl> control = nullptr
     ) const {
-        return RunCli(
-            {"index", "use", std::string(name), std::string(version), "--yes", "--agent"},
-            std::move(on_line),
-            std::move(control)
-        );
+        return RunCli({"index", "use", std::string(name), std::string(version), "--yes", "--agent"},
+                      std::move(on_line), std::move(control));
     }
 
     CommandOutcome SetConfigMirror(
@@ -469,11 +470,8 @@ public:
         LineCallback on_line = {},
         std::shared_ptr<ActiveProcessControl> control = nullptr
     ) const {
-        return RunCli(
-            {"config", "--interactive", enabled ? "true" : "false", "--agent"},
-            std::move(on_line),
-            std::move(control)
-        );
+        return RunCli({"config", "--interactive", enabled ? "true" : "false", "--agent"},
+                      std::move(on_line), std::move(control));
     }
 
     CommandOutcome AddLocalXpkg(

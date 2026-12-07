@@ -46,8 +46,15 @@ void InstallApplication(ApplicationContext& context) {
         ApplyPlatformThemeMode(kind, eff_dark);
     };
     store->on_theme_changed = sync_native_theme;
-    store->InitAppSettings(LoadAppSettings());
-    ApplyPlatformApplicationIcon();
+    try {
+        store->InitAppSettings(LoadAppSettings());
+    } catch (...) {
+        store->InitAppSettings(AppSettings{});
+    }
+    try {
+        ApplyPlatformApplicationIcon();
+    } catch (...) {
+    }
 
     const ApplicationHandle application = UseApplication();
     const SystemTrayHandle tray = application.SystemTray();
@@ -140,7 +147,10 @@ void InstallApplication(ApplicationContext& context) {
                 application.Quit();
             }),
         };
-        tray.Show(app::images::tray_icon, {.tooltip = tooltip, .menu = std::move(menu)});
+        try {
+            tray.Show(app::images::tray_icon, {.tooltip = tooltip, .menu = std::move(menu)});
+        } catch (...) {
+        }
     };
     store->NotifyTrayStateChanged();
 

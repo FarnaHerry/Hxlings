@@ -21,6 +21,29 @@ struct XlingsVersionInfo {
     bool operator==(const XlingsVersionInfo&) const = default;
 };
 
+enum class XlingsCompatLevel {
+    Compatible,
+    LegacyUpgradeRecommended,
+    ForwardCompatMode,
+    MissingOrUnavailable,
+};
+
+struct XlingsCompatibilityStatus {
+    XlingsCompatLevel level = XlingsCompatLevel::Compatible;
+    std::string cli_version;
+    std::string protocol_version;
+    std::string recommended_cli_version;
+    std::string recommended_protocol;
+    std::string headline;
+    std::string summary;
+    std::vector<std::string> missing_capabilities;
+    bool upgrade_recommended = false;
+    bool forward_compat = false;
+    bool binary_missing = false;
+
+    bool operator==(const XlingsCompatibilityStatus&) const = default;
+};
+
 struct XlingsEnv {
     std::string xlings_home;
     std::string data_dir;
@@ -203,6 +226,8 @@ struct LocalXpkg {
     std::string version;
     std::string status;
     std::string source;
+    std::string path;
+    bool tracked = true;
 
     bool operator==(const LocalXpkg&) const = default;
 };

@@ -115,10 +115,13 @@ void XlingsStore::RemoveArchiveDirAsync(TaskScope tasks, ToastHandle toast, std:
 
 void XlingsStore::ClearLocalXpkgsAsync(TaskScope tasks, ToastHandle toast, std::string mode) {
     const XlingsClient client = client_;
+    const std::string title = (mode == "all")
+        ? "清空所有本地配方"
+        : (mode == "refused" ? "清理被拒本地配方" : "清理过期本地配方");
     ExecuteOperation(
         tasks,
         toast,
-        mode == "all" ? "清空所有本地配方" : "清理过期本地配方",
+        title,
         [client, mode](auto, auto on_line, auto ctrl) {
             return client.ClearLocalXpkgs(mode, std::move(on_line), std::move(ctrl));
         },
