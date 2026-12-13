@@ -178,11 +178,12 @@ View NavItemButton(
             .With(Frame{.width = 18.0F, .height = 18.0F}),
         Text(label, TextRole::Body)
             .Style(TextStyle{
-                .font = Font::System(13.5F).WithWeight(active ? FontWeight::SemiBold : FontWeight::Medium),
+                .font = Font::FromFamily(theme.typography.family, 13.5F)
+                            .WithWeight(active ? FontWeight::SemiBold : FontWeight::Medium),
                 .foreground = active ? theme.colors.on_surface : fg,
             })
-            .With(Grow(1.0F)),
-        std::move(trailing),
+            .With(Grow()),
+        trailing,
     }.With(
         Padding(EdgeInsets::Symmetric(12.0F, 10.0F)),
         Spacing(10.0F),
@@ -222,7 +223,7 @@ View TitleIconAction(
                   .With(Frame{.width = 16.0F, .height = 16.0F}),
     }.With(
         Padding(6.0F),
-        CornerRadius(8.0F),
+        CornerRadius(theme.shapes.small),
         Indication{
             .hover = IndicationLayer{.fill = sp.hover_subtle},
             .press = IndicationLayer{.fill = sp.press_subtle},
@@ -356,11 +357,11 @@ View MainShell(bool effective_dark) {
         return true;
     });
     window.OnShortcut(Key::Slash, primary, [dialog] {
-        dialog.Show([](DialogContext ctx) { return ShortcutsDialogContent(ctx); });
+        dialog.Show(ShortcutsDialogContent);
         return true;
     });
     window.OnShortcut(Key::F1, KeyModifiers{}, [dialog] {
-        dialog.Show([](DialogContext ctx) { return ShortcutsDialogContent(ctx); });
+        dialog.Show(ShortcutsDialogContent);
         return true;
     });
     if constexpr (kIsMacOs) {
@@ -378,14 +379,14 @@ View MainShell(bool effective_dark) {
         });
     }
 
-    const std::size_t nav_idx = store->active_nav.Get();
-    const bool refreshing = store->refreshing.Get();
+    const std::size_t nav_idx = store->active_nav;
+    const bool refreshing = store->refreshing;
     const auto& env = store->env.Get();
     const auto& groups = store->installed_groups.Get();
     const auto& suboses = store->subos_list.Get();
     const auto& luban_envs = store->luban_envs.Get();
-    const auto& mcpp_tcs = store->mcpp_toolchains.Get().toolchains;
-    const auto& findings = store->system_status.Get().findings;
+    const auto& mcpp_tcs = store->mcpp_toolchains->toolchains;
+    const auto& findings = store->system_status->findings;
 
     const std::string active_subos = env.active_subos.empty() ? std::string("default") : env.active_subos;
 
@@ -394,10 +395,7 @@ View MainShell(bool effective_dark) {
             .Fit(ImageFit::Contain)
             .With(Frame{.width = 24.0F, .height = 24.0F}, CornerRadius(6.0F)),
         Text("Hxlings", TextRole::Title)
-            .Style(TextStyle{
-                .font = Font::System(15.0F).WithWeight(FontWeight::Bold),
-                .foreground = theme.colors.on_surface,
-            }),
+            .Style(PrimaryTextStyle(theme, 15.0F, FontWeight::Bold)),
         Row {
             StatusBadge("SubOS: " + active_subos, sp.info, sp.info_bg),
         }.With(PointerCursor(PointerCursorKind::Hand))
@@ -405,7 +403,7 @@ View MainShell(bool effective_dark) {
         env.mirror.empty()
             ? View{}
             : StatusBadge(env.mirror, theme.colors.on_surface_variant, sp.muted_bg),
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         TitleIconAction(
             icons::RefreshIcon(),
             refreshing
@@ -486,7 +484,7 @@ View MainShell(bool effective_dark) {
             nav_idx == 7,
             [store] { store->active_nav = 7; }
         ).With(Tooltip("设置与诊断 (" + FormatShortcut("8") + ")")).Key("nav-settings"),
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
     }.With(
         Frame{.width = 212.0F},
         Padding(12.0F),
@@ -504,40 +502,40 @@ View MainShell(bool effective_dark) {
         McppPage().Key("page-mcpp"),
         IndexesPage().Key("page-indexes"),
         SettingsPage().Key("page-settings"),
-    }, nav_idx).With(Grow(1.0F));
+    }, nav_idx).With(Grow());
 
     View workspace_area = Column {
-        std::move(pages),
+        pages,
         Divider(),
         TaskConsole(),
-    }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
+    }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch));
 
     View main_row = Row {
-        std::move(sidebar),
+        sidebar,
         Divider(Axis::Vertical),
-        std::move(workspace_area),
-    }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
+        workspace_area,
+    }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch));
 
     return Column {
-        std::move(title_bar),
+        title_bar,
         Divider(),
-        std::move(main_row),
+        main_row,
     }.With(Background(theme.colors.background), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
 [[huxerui::composable]]
 View AppRoot() {
     const auto store = UseService<XlingsStore>();
-    const ThemeMode mode = store->theme_mode.Get();
-    const Color brand = store->brand_color.Get();
+    const ThemeMode mode = store->theme_mode;
+    const Color brand = store->brand_color;
     const bool dark = (mode == ThemeMode::Auto)
         ? (UseSystemThemeBrightness() == ThemeBrightness::Dark)
         : (mode == ThemeMode::Dark);
 
-    ThemeSpec spec = AppThemeSpec(dark, brand);
-    ThemeDefinition definition = FlatThemeDefinition(std::move(spec));
-
-    return Theme(std::move(definition), MainShell(dark));
+    return Theme {
+        AppThemeDefinition(dark, brand),
+        MainShell(dark),
+    };
 }
 
 } // namespace

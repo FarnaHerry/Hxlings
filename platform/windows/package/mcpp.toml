@@ -1,6 +1,6 @@
 [package]
 name        = "hxlings-installer"
-version     = "0.2.1"
+version     = "0.2.2"
 standard    = "c++23"
 description = "HuxerUI Windows bootstrapper installer UI for Hxlings"
 license     = "MIT"
@@ -17,7 +17,7 @@ resources = "resources"
 icon = "app.ico"
 
 [dependencies.huxerui]
-huxerui = "0.5.5"
+huxerui = "0.7.0"
 
 [target.windows.xlings.workspace]
 "xim:wix" = "5.0.2-1"

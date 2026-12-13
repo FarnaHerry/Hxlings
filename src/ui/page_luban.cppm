@@ -92,7 +92,7 @@ View LubanPage() {
     View tab_bar = Row {
         Tabs({"环境与机器", "发行版与桌面目录", "蓝图编排"}, tab_idx)
             .OnChanged([store](std::size_t idx) { store->luban_tab = idx; }),
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
     }.With(
         Padding(EdgeInsets::Symmetric(20.0F, 6.0F)),
         Background(theme.colors.surface),
@@ -111,12 +111,12 @@ View LubanPage() {
     }
 
     return Column {
-        std::move(header),
+        header,
         Divider(),
-        std::move(tab_bar),
+        tab_bar,
         Divider(),
-        std::move(content),
-    }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
+        content,
+    }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
 } // namespace hxlings

@@ -510,10 +510,10 @@ View SubosPage() {
     }
 
     return Column {
-        std::move(toolbar),
+        toolbar,
         Divider(),
-        ResizableSplit(std::move(left_pane), std::move(right_pane), 260.0F, 210.0F, 440.0F),
-    }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
+        ResizableSplit(left_pane, right_pane, 260.0F, 210.0F, 440.0F),
+    }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
 } // namespace hxlings

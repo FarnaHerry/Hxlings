@@ -65,7 +65,7 @@ void XlingsStore::CheckForAppUpdateAsync(
             },
             .timeout = std::chrono::milliseconds{15000},
         };
-        const auto resp = co_await http->SendAsync(req);
+        auto resp = co_await http->SendAsync(req);
         if (!resp.Succeeded()) {
             const std::string err = "检查更新失败: " + resp.Error().message;
             self->app_update_state.Update([&](AppUpdateState& st) {
@@ -78,9 +78,9 @@ void XlingsStore::CheckForAppUpdateAsync(
             co_return;
         }
 
-        const HttpResponse& http_val = resp.Value();
-        if (http_val.status_code < 200 || http_val.status_code >= 300) {
-            const std::string err = "GitHub API 返回 HTTP " + std::to_string(http_val.status_code);
+        HttpResponse http_val = std::move(resp).Value();
+        if (http_val.StatusCode() < 200 || http_val.StatusCode() >= 300) {
+            const std::string err = "GitHub API 返回 HTTP " + std::to_string(http_val.StatusCode());
             self->app_update_state.Update([&](AppUpdateState& st) {
                 st.phase = UpdatePhase::Error;
                 st.error_message = err;
@@ -91,11 +91,19 @@ void XlingsStore::CheckForAppUpdateAsync(
             co_return;
         }
 
-        const std::string_view body_sv(
-            reinterpret_cast<const char*>(http_val.body.data()),
-            http_val.body.size()
-        );
-        auto parsed = ParseGitHubLatestReleaseJson(body_sv);
+        auto body_res = co_await http_val.ReadStringAsync();
+        if (!body_res.Succeeded()) {
+            const std::string err = "读取 GitHub Release 响应失败: " + body_res.Error().message;
+            self->app_update_state.Update([&](AppUpdateState& st) {
+                st.phase = UpdatePhase::Error;
+                st.error_message = err;
+                st.status_message = err;
+                st.checked_at = CurrentLocalTimestampNow();
+            });
+            self->ShowToastSafe(err, toast);
+            co_return;
+        }
+        auto parsed = ParseGitHubLatestReleaseJson(body_res.Value());
         if (!parsed.has_value()) {
             const std::string err = "解析 GitHub Release 响应失败";
             self->app_update_state.Update([&](AppUpdateState& st) {
@@ -217,21 +225,23 @@ void XlingsStore::DownloadAppUpdateAsync(
 
             std::string expected_sha256;
             if (!latest.checksums_url.empty()) {
-                const auto sum_resp = co_await http->SendAsync(HttpRequest{
+                auto sum_resp = co_await http->SendAsync(HttpRequest{
                     .url = latest.checksums_url,
                     .headers = {{"user-agent", "Hxlings/" + std::string(kAppVersion)}},
                     .timeout = std::chrono::milliseconds{15000},
                 });
-                if (!sum_resp.Succeeded() || sum_resp.Value().status_code < 200 ||
-                    sum_resp.Value().status_code >= 300) {
+                if (!sum_resp.Succeeded() || sum_resp.Value().StatusCode() < 200 ||
+                    sum_resp.Value().StatusCode() >= 300) {
                     fail_update("下载 SHA256SUMS.txt 失败，已中止更新以保障完整性");
                     co_return;
                 }
-                const std::string_view sum_sv(
-                    reinterpret_cast<const char*>(sum_resp.Value().body.data()),
-                    sum_resp.Value().body.size()
-                );
-                expected_sha256 = ParseSha256SumsText(sum_sv, asset.name);
+                HttpResponse sum_http = std::move(sum_resp).Value();
+                auto sum_body = co_await sum_http.ReadStringAsync();
+                if (!sum_body.Succeeded()) {
+                    fail_update("读取 SHA256SUMS.txt 失败: " + sum_body.Error().message);
+                    co_return;
+                }
+                expected_sha256 = ParseSha256SumsText(sum_body.Value(), asset.name);
                 if (expected_sha256.empty()) {
                     fail_update("校验清单中未找到目标文件 " + asset.name + " 的 SHA-256");
                     co_return;
@@ -246,7 +256,7 @@ void XlingsStore::DownloadAppUpdateAsync(
             }
             AsyncOutputStream out_stream = std::move(out_opened).Value();
 
-            auto http_opened = co_await http->SendStreamAsync(HttpRequest{
+            auto http_opened = co_await http->SendAsync(HttpRequest{
                 .url = asset.download_url,
                 .headers = {{"user-agent", "Hxlings/" + std::string(kAppVersion)}},
                 .timeout = std::nullopt,
@@ -256,7 +266,7 @@ void XlingsStore::DownloadAppUpdateAsync(
                 fail_update("下载更新包失败: " + http_opened.Error().message);
                 co_return;
             }
-            HttpResponseStream http_stream = std::move(http_opened).Value();
+            HttpResponse http_stream = std::move(http_opened).Value();
             if (http_stream.StatusCode() < 200 || http_stream.StatusCode() >= 300) {
                 (void)co_await out_stream.CloseAsync();
                 fail_update("更新包下载返回 HTTP " + std::to_string(http_stream.StatusCode()));

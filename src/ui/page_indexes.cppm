@@ -27,9 +27,9 @@ View AddRepoDialogContent(
     const ThemeSpec& theme = UseTheme();
     const StatusPalette sp = ResolveStatusPalette(theme);
 
-    auto submit = [ctx, store, tasks, toast, name_input, url_input, err_msg]() mutable {
-        const std::string name = name_input.Get().text;
-        const std::string url = url_input.Get().text;
+    auto submit = [ctx, store, tasks, toast, name_input, url_input, err_msg] {
+        const std::string& name = name_input->text;
+        const std::string& url = url_input->text;
         if (name.empty() || url.empty()) {
             err_msg = std::string("仓库名称与 Git URL 均不能为空");
             return;
@@ -43,7 +43,7 @@ View AddRepoDialogContent(
             .Label("仓库名称 / 命名空间 *")
             .Placeholder("例如: xim 或 custom")
             .Variant(TextFieldVariant::Outlined)
-            .OnChanged([name_input, err_msg](const TextEditingValue& v) mutable {
+            .OnChanged([name_input, err_msg](const TextEditingValue& v) {
                 name_input = v;
                 err_msg = std::string{};
             }),
@@ -51,23 +51,23 @@ View AddRepoDialogContent(
             .Label("Git 仓库 URL *")
             .Placeholder("https://gitee.com/sunrisepeak/xim-pkgindex.git")
             .Variant(TextFieldVariant::Outlined)
-            .OnChanged([url_input, err_msg](const TextEditingValue& v) mutable {
+            .OnChanged([url_input, err_msg](const TextEditingValue& v) {
                 url_input = v;
                 err_msg = std::string{};
             })
             .OnSubmitted(submit),
-        err_msg.Get().empty()
+        err_msg->empty()
             ? View{}
-            : Text(err_msg.Get(), TextRole::Label).Style(TextStyle{.foreground = sp.danger}),
+            : Text(err_msg, TextRole::Label).With(Foreground(sp.danger)),
     }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
     View actions = Row {
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         ActionButton("取消", ButtonTone::Secondary, [ctx] { ctx.Dismiss(); }),
         ActionButton("保存仓库", ButtonTone::Primary, submit, true, icons::PlusIcon()),
     }.With(Spacing(10.0F));
 
-    return DialogCardShell("添加或更新索引仓库", std::move(body), std::move(actions), 480.0F);
+    return DialogCardShell("添加或更新索引仓库", body, actions, 480.0F);
 }
 
 [[huxerui::composable]]
@@ -83,8 +83,8 @@ View AddXpkgDialogContent(
     const ThemeSpec& theme = UseTheme();
     const StatusPalette sp = ResolveStatusPalette(theme);
 
-    auto submit = [ctx, store, tasks, toast, path_input, err_msg]() mutable {
-        const std::string path = path_input.Get().text;
+    auto submit = [ctx, store, tasks, toast, path_input, err_msg] {
+        const std::string& path = path_input->text;
         if (path.empty()) {
             err_msg = std::string("请输入 .lua 配方文件的绝对路径");
             return;
@@ -98,23 +98,23 @@ View AddXpkgDialogContent(
             .Label("xpkg 文件路径 (.lua) *")
             .Placeholder("/path/to/package.lua")
             .Variant(TextFieldVariant::Outlined)
-            .OnChanged([path_input, err_msg](const TextEditingValue& v) mutable {
+            .OnChanged([path_input, err_msg](const TextEditingValue& v) {
                 path_input = v;
                 err_msg = std::string{};
             })
             .OnSubmitted(submit),
-        err_msg.Get().empty()
+        err_msg->empty()
             ? View{}
-            : Text(err_msg.Get(), TextRole::Label).Style(TextStyle{.foreground = sp.danger}),
+            : Text(err_msg, TextRole::Label).With(Foreground(sp.danger)),
     }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
     View actions = Row {
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         ActionButton("取消", ButtonTone::Secondary, [ctx] { ctx.Dismiss(); }),
         ActionButton("添加配方", ButtonTone::Primary, submit, true, icons::PlusIcon()),
     }.With(Spacing(10.0F));
 
-    return DialogCardShell("注册本地 xpkg 配方", std::move(body), std::move(actions), 480.0F);
+    return DialogCardShell("注册本地 xpkg 配方", body, actions, 480.0F);
 }
 
 [[huxerui::composable]]
@@ -456,9 +456,10 @@ View IndexesPage() {
 
     return ScrollView(
         Column(std::move(sections))
-            .With(Padding(22.0F), Spacing(16.0F), CrossAlign(CrossAxisAlignment::Stretch))
+            .With(Padding(22.0F), Spacing(theme.spacing.medium), CrossAlign(CrossAxisAlignment::Stretch))
     ).ScrollAxis(Axis::Vertical)
-        .With(Grow(1.0F), ScrollBar{});
+        .FillViewport()
+        .With(Grow(), ScrollBar());
 }
 
 } // namespace hxlings

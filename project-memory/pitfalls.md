@@ -79,3 +79,7 @@
 20. **`xlings 2026.12.5.3`（协议 `1.20`）错误输出前缀与 `local_recipes` 协议变更**
     - **现象**：新版 `xlings` 将部分 CLI 参数错误由 `[error] unknown option: ...` 改为 `xlings: unknown option: ...` + `xlings: see 'xlings self doctor --help'`，旧 `IsTier1ErrorLine` 会漏提错误摘要，且 `ParseDoctorOutput` 会误把 `xlings: see 'xlings self doctor --help'` 识别为诊断报告；同时新增 `interface local_recipes` 能力与 `config --clear-xpkg refused`。
     - **解决**：`src/xlings_parser_common.cppm` 兼容匹配 `xlings:` 错误行并排除 `xlings: see ` 帮助提示行；`XlingsClient::ListLocalXpkgs` 按 `version_info->capabilities` 优先走 `local_recipes` 结构化 JSON（避免路径含空格截断），低版本自动回退 `config --list-xpkg --agent`；`XlingsStore` 后台 `RunWorker` 与启动钩子统一捕获异常并计算 `compatibility_status`，确保任意版本 CLI 或异常环境均不闪退。
+
+21. **HuxerUI 0.7.0 `HttpClient` 统一流式响应与 `TextStyle` 暗色模式回退陷阱**
+    - **现象**：升级 HuxerUI 至 `0.7.0` 后，`HttpClient::SendStreamAsync` 与 `HttpResponseStream` 移除并合并为 `SendAsync()` 返回 move-only `HttpResponse`（通过 `StatusCode()`、`Headers()`、`ReadStringAsync()`、`ReadBytesAsync()`、`Body()` 访问）；同时任何 `.Style(TextStyle{.font = ...})` 若省略 `.foreground`，默认回退深灰色导致暗色模式下文本不可见。
+    - **解决**：`src/store_updater.cpp` 全部迁移至 `SendAsync()` + `HttpResponse`；`src/ui/theme.cppm` 提供 `AppThemeDefinition` 及 `PrimaryTextStyle`/`MutedTextStyle`/`MonoTextStyle` 保证全量 `TextStyle` 显式携带主题前景色，常规变色改用 `.With(Foreground(...))`。

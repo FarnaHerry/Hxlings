@@ -80,6 +80,7 @@ Color DefaultBrandColor() {
 ThemeSpec AppThemeSpec(bool dark, Color brand) {
     ThemeSpec spec = dark ? FlatDarkThemeSpec() : FlatLightThemeSpec();
     spec.colors.primary = brand;
+    spec.colors.on_primary = Color::White();
     spec.colors.primary_container = dark ? WithAlpha(brand, 0.22F) : WithAlpha(brand, 0.12F);
     spec.colors.on_primary_container = dark ? MixColor(brand, Color::White(), 0.78F) : ScaleRgb(brand, 0.72F);
     spec.interactions.focus_ring = FocusRing{brand, 2.0F, 2.0F};
@@ -94,6 +95,8 @@ ThemeSpec AppThemeSpec(bool dark, Color brand) {
         spec.colors.on_surface = Color::Rgb(236, 240, 246);
         spec.colors.on_surface_variant = Color::Rgb(156, 168, 186);
         spec.colors.outline = Color::Rgb(62, 74, 94);
+        spec.colors.secondary_container = Color::Rgb(33, 41, 54);
+        spec.colors.on_secondary_container = Color::Rgb(226, 232, 240);
         spec.colors.error = Color::Rgb(248, 113, 113);
     } else {
         spec.colors.background = Color::Rgb(244, 246, 250);
@@ -105,9 +108,56 @@ ThemeSpec AppThemeSpec(bool dark, Color brand) {
         spec.colors.on_surface = Color::Rgb(15, 23, 42);
         spec.colors.on_surface_variant = Color::Rgb(71, 85, 105);
         spec.colors.outline = Color::Rgb(203, 213, 225);
+        spec.colors.secondary_container = Color::Rgb(241, 245, 249);
+        spec.colors.on_secondary_container = Color::Rgb(15, 23, 42);
         spec.colors.error = Color::Rgb(185, 28, 28);
     }
     return spec;
+}
+
+ThemeDefinition AppThemeDefinition(bool dark, Color brand) {
+    ThemeSpec spec = AppThemeSpec(dark, brand);
+    ThemeDefinition definition = FlatThemeDefinition(spec);
+
+    MenuStyle menu_style = MenuStyle::Default();
+    menu_style.background = spec.colors.surface_container;
+    menu_style.foreground = spec.colors.on_surface;
+    menu_style.shortcut_foreground = spec.colors.on_surface_variant;
+    menu_style.icon_tint = spec.colors.on_surface_variant;
+    menu_style.separator_color = dark ? Color::Rgb(255, 255, 255, 0.10F) : Color::Rgb(15, 23, 42, 0.10F);
+    menu_style.separator_mode = MenuSeparatorMode::BetweenSections;
+    menu_style.item_indication = Indication{
+        .hover = IndicationLayer{.fill = dark ? Color::Rgb(255, 255, 255, 0.08F) : Color::Rgb(15, 23, 42, 0.06F)},
+        .press = IndicationLayer{.fill = dark ? Color::Rgb(255, 255, 255, 0.14F) : Color::Rgb(15, 23, 42, 0.11F)},
+    };
+    definition.Set(std::move(menu_style));
+
+    DividerStyle divider_style = DividerStyle::Default();
+    divider_style.color = dark ? Color::Rgb(255, 255, 255, 0.09F) : Color::Rgb(15, 23, 42, 0.10F);
+    definition.Set(divider_style);
+
+    return definition;
+}
+
+TextStyle PrimaryTextStyle(const ThemeSpec& theme, float size, FontWeight weight = FontWeight::Regular) {
+    return TextStyle{
+        .font = Font::FromFamily(theme.typography.family, size).WithWeight(weight),
+        .foreground = theme.colors.on_surface,
+    };
+}
+
+TextStyle MutedTextStyle(const ThemeSpec& theme, float size, FontWeight weight = FontWeight::Regular) {
+    return TextStyle{
+        .font = Font::FromFamily(theme.typography.family, size).WithWeight(weight),
+        .foreground = theme.colors.on_surface_variant,
+    };
+}
+
+TextStyle MonoTextStyle(const ThemeSpec& theme, float size, FontWeight weight = FontWeight::Regular, bool muted = false) {
+    return TextStyle{
+        .font = Font::Monospace(size).WithWeight(weight),
+        .foreground = muted ? theme.colors.on_surface_variant : theme.colors.on_surface,
+    };
 }
 
 StatusPalette ResolveStatusPalette(const ThemeSpec& theme) {

@@ -45,26 +45,26 @@ View SettingsPage() {
     auto theme_animating = UseState(std::make_shared<ThemeAnimationFlag>());
     auto commit_reason = UseState(TextEditingValue::FromText(""));
 
-    const std::size_t tab = store->settings_tab.Get();
-    const AppSettings app_cfg = store->app_settings.Get();
+    const std::size_t tab = store->settings_tab;
+    const AppSettings app_cfg = store->app_settings;
     const auto& cfg = store->config.Get();
     const auto& env = store->env.Get();
     const auto& ver = store->version_info.Get();
     const auto& profiles = store->profiles.Get();
-    const bool loading_cfg = store->loading_xlings_config.Get();
-    const bool loading_prof = store->loading_profiles.Get();
+    const bool loading_cfg = store->loading_xlings_config;
+    const bool loading_prof = store->loading_profiles;
     const std::string& doctor_out = store->doctor_output.Get();
     const std::string& clean_out = store->clean_output.Get();
 
     Lifecycle([store, tasks, tab] {
-        if (store->skip_initial_refresh || store->active_nav.Get() != 7) return;
+        if (store->skip_initial_refresh || store->active_nav != 7) return;
         if (tab == 1) {
             store->RefreshXlingsConfig(tasks, false);
         } else if (tab == 2) {
             store->RefreshProfiles(tasks, false);
             store->RefreshXlingsLogs(tasks, false);
         }
-    }, store->active_nav.Get(), tab);
+    }, store->active_nav, tab);
 
     constexpr std::array<std::string_view, 2> kMirrors{"CN", "GLOBAL"};
     constexpr std::array<std::string_view, 3> kLangs{"auto", "zh", "en"};
@@ -317,13 +317,13 @@ View SettingsPage() {
                 TextField(commit_reason)
                     .Placeholder("快照备注 (可选，例如: before upgrading llvm)")
                     .Variant(TextFieldVariant::Outlined)
-                    .OnChanged([commit_reason](const TextEditingValue& v) mutable { commit_reason = v; })
-                    .With(Grow(1.0F)),
+                    .OnChanged([commit_reason](const TextEditingValue& v) { commit_reason = v; })
+                    .With(Grow()),
                 ActionButton(
                     "提交快照 (commit)",
                     ButtonTone::Secondary,
-                    [store, tasks, toast, commit_reason]() mutable {
-                        const std::string reason = commit_reason.Get().text;
+                    [store, tasks, toast, commit_reason] {
+                        const std::string reason = commit_reason->text;
                         commit_reason = TextEditingValue::FromText("");
                         store->CommitProfileAsync(tasks, toast, reason);
                     },
@@ -334,7 +334,7 @@ View SettingsPage() {
             }.With(Spacing(10.0F), CrossAlign(CrossAxisAlignment::Center)),
             profile_rows.empty()
                 ? Text("暂无已提交的 Profile 代际快照", TextRole::Label)
-                      .Style(TextStyle{.foreground = theme.colors.on_surface_variant})
+                      .With(Foreground(theme.colors.on_surface_variant))
                 : View(Column(std::move(profile_rows)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch))),
         }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch))
     );
@@ -459,9 +459,7 @@ View SettingsPage() {
                 ActionButton(
                     "查看快捷键",
                     ButtonTone::Secondary,
-                    [dialog] {
-                        dialog.Show([](DialogContext ctx) { return ShortcutsDialogContent(ctx); });
-                    },
+                    [dialog] { dialog.Show(ShortcutsDialogContent); },
                     true,
                     icons::KeyboardIcon(),
                     true
@@ -550,7 +548,7 @@ View SettingsPage() {
                 }.With(Spacing(3.0F), Grow(1.0F)),
             }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Center)),
             Divider(),
-            KeyValueRow("应用版本", std::string("Hxlings v") + std::string(kAppVersion) + " · HuxerUI", false, true),
+            KeyValueRow("应用版本", std::string("Hxlings v") + std::string(kAppVersion) + " · HuxerUI 0.7.0", false, true),
             KeyValueRow("xlings CLI", cli_version_text, false, true),
             KeyValueRow("开源协议", "MIT License", false, false),
             KeyValueRow("Hxlings 仓库", "https://github.com/FarnaHerry/Hxlings", true, true, "about-link-hxlings"),
@@ -566,9 +564,9 @@ View SettingsPage() {
         SegmentedButton({"Hxlings 应用设置", "xlings 全局配置", "环境诊断与维护"}, tab)
             .OnChanged([store](std::size_t idx) { store->settings_tab = idx; })
             .Key("settings-tabs"),
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
     }.With(
-        Padding(EdgeInsets{.left = 22.0F, .top = 16.0F, .right = 22.0F, .bottom = 12.0F}),
+        Padding(EdgeInsets{.left = 22.0F, .top = theme.spacing.medium, .right = 22.0F, .bottom = 12.0F}),
         Background(theme.colors.surface),
         CrossAlign(CrossAxisAlignment::Center)
     );
@@ -576,35 +574,36 @@ View SettingsPage() {
     View body_content = View{};
     if (tab == 0) {
         body_content = Column {
-            std::move(appearance_card),
-            std::move(tray_card),
-            std::move(storage_card),
-            std::move(about_card),
-        }.With(Padding(22.0F), Spacing(16.0F), CrossAlign(CrossAxisAlignment::Stretch)).Key("settings-tab-0");
+            appearance_card,
+            tray_card,
+            storage_card,
+            about_card,
+        }.With(Padding(22.0F), Spacing(theme.spacing.medium), CrossAlign(CrossAxisAlignment::Stretch)).Key("settings-tab-0");
     } else if (tab == 1) {
         body_content = Column {
-            std::move(config_card),
+            config_card,
             ConfigCliExtensionsCard(store, tasks, toast),
-        }.With(Padding(22.0F), Spacing(16.0F), CrossAlign(CrossAxisAlignment::Stretch)).Key("settings-tab-1");
+        }.With(Padding(22.0F), Spacing(theme.spacing.medium), CrossAlign(CrossAxisAlignment::Stretch)).Key("settings-tab-1");
     } else {
         body_content = Column {
             NetworkProbeCard(store, tasks, toast),
-            std::move(doctor_card),
+            doctor_card,
             XlingsLogsCard(store, tasks, toast),
-            std::move(maintenance_card),
+            maintenance_card,
             ScriptRunnerCard(store, tasks, toast),
             SelfHomeSetupCard(store, tasks, toast, dialog),
-        }.With(Padding(22.0F), Spacing(16.0F), CrossAlign(CrossAxisAlignment::Stretch)).Key("settings-tab-2");
+        }.With(Padding(22.0F), Spacing(theme.spacing.medium), CrossAlign(CrossAxisAlignment::Stretch)).Key("settings-tab-2");
     }
 
     return Column {
-        std::move(tab_bar),
+        tab_bar,
         Divider(),
-        ScrollView(std::move(body_content))
+        ScrollView(body_content)
             .ScrollAxis(Axis::Vertical)
-            .With(Grow(1.0F), ScrollBar{})
+            .FillViewport()
+            .With(Grow(), ScrollBar())
             .Key("settings-scroll"),
-    }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
+    }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
 } // namespace hxlings

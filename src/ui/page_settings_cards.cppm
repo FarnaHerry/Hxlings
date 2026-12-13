@@ -56,9 +56,9 @@ View SelfInitDialogContent(
     auto home_input = UseState(TextEditingValue::FromText(""));
     auto force_init = UseState(false);
 
-    auto submit = [ctx, store, tasks, toast, home_input, force_init]() {
-        const std::string home = home_input.Get().text;
-        const bool force = force_init.Get();
+    auto submit = [ctx, store, tasks, toast, home_input, force_init] {
+        const std::string home = home_input->text;
+        const bool force = force_init;
         ctx.Dismiss();
         store->RunSelfInitAsync(tasks, toast, home, force);
     };
@@ -69,19 +69,19 @@ View SelfInitDialogContent(
             .Label("指定主目录 (--home，可留空)")
             .Placeholder("留空则初始化默认 XLINGS_HOME")
             .Variant(TextFieldVariant::Outlined)
-            .OnChanged([home_input](const TextEditingValue& v) mutable { home_input = v; })
+            .OnChanged([home_input](const TextEditingValue& v) { home_input = v; })
             .OnSubmitted(submit),
-        Checkbox("替换已有选中目录 (--force，不删除/移动原文件)", force_init.Get())
-            .OnChanged([force_init](bool v) mutable { force_init = v; }),
+        Checkbox("替换已有选中目录 (--force，不删除/移动原文件)", force_init)
+            .OnChanged([force_init](bool v) { force_init = v; }),
     }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
     View actions = Row {
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         ActionButton("取消", ButtonTone::Secondary, [ctx] { ctx.Dismiss(); }),
         ActionButton("执行初始化", ButtonTone::Primary, submit, true, icons::CheckIcon()),
     }.With(Spacing(10.0F));
 
-    return DialogCardShell("初始化 xlings 目录 (self init)", std::move(body), std::move(actions), 480.0F);
+    return DialogCardShell("初始化 xlings 目录 (self init)", body, actions, 480.0F);
 }
 
 [[huxerui::composable]]
@@ -176,19 +176,19 @@ View ConfigCliExtensionsCard(
             Text(
                 "CLI 配色主题 (当前: " + (cfg.theme.empty() ? std::string("default") : cfg.theme) + ")",
                 TextRole::Label
-            ).Style(TextStyle{.font = Font::System(13.0F).WithWeight(FontWeight::SemiBold)}),
+            ).Style(PrimaryTextStyle(theme, 13.0F, FontWeight::SemiBold)),
             Flow(std::move(theme_chips)).With(Spacing(8.0F)),
             Row {
                 TextField(custom_theme_input)
                     .Placeholder("自定义主题名或 JSON 文件路径...")
                     .Variant(TextFieldVariant::Outlined)
-                    .OnChanged([custom_theme_input](const TextEditingValue& v) mutable { custom_theme_input = v; })
-                    .With(Grow(1.0F)),
+                    .OnChanged([custom_theme_input](const TextEditingValue& v) { custom_theme_input = v; })
+                    .With(Grow()),
                 ActionButton(
                     "应用主题",
                     ButtonTone::Secondary,
                     [store, tasks, toast, custom_theme_input] {
-                        const std::string val = custom_theme_input.Get().text;
+                        const std::string& val = custom_theme_input->text;
                         if (val.empty()) {
                             toast.Show("请输入主题名称或 JSON 路径");
                             return;
@@ -203,7 +203,7 @@ View ConfigCliExtensionsCard(
             Divider(),
             Row {
                 Text("默认运行时 (--runtime)", TextRole::Label)
-                    .Style(TextStyle{.font = Font::System(13.0F).WithWeight(FontWeight::SemiBold)})
+                    .Style(PrimaryTextStyle(theme, 13.0F, FontWeight::SemiBold))
                     .With(Frame{.width = 160.0F}),
                 StatusBadge(
                     cfg.default_runtime.empty() ? std::string("未固定 (auto)") : cfg.default_runtime,
@@ -215,13 +215,13 @@ View ConfigCliExtensionsCard(
                 TextField(runtime_input)
                     .Placeholder("例如: glibc@2.44.3 或 auto")
                     .Variant(TextFieldVariant::Outlined)
-                    .OnChanged([runtime_input](const TextEditingValue& v) mutable { runtime_input = v; })
-                    .With(Grow(1.0F)),
+                    .OnChanged([runtime_input](const TextEditingValue& v) { runtime_input = v; })
+                    .With(Grow()),
                 ActionButton(
                     "固定运行时",
                     ButtonTone::Primary,
                     [store, tasks, toast, runtime_input] {
-                        const std::string val = runtime_input.Get().text;
+                        const std::string& val = runtime_input->text;
                         if (val.empty()) {
                             toast.Show("请输入运行时绑定（如 glibc@2.44.3 或 auto）");
                             return;
@@ -237,18 +237,18 @@ View ConfigCliExtensionsCard(
             Text(
                 "离线归档目录 (" + std::to_string(cfg.archive_dirs.size()) + ")",
                 TextRole::Label
-            ).Style(TextStyle{.font = Font::System(13.0F).WithWeight(FontWeight::SemiBold)}),
+            ).Style(PrimaryTextStyle(theme, 13.0F, FontWeight::SemiBold)),
             Row {
                 TextField(archive_input)
                     .Placeholder("输入本地归档目录路径 (--add-archives)")
                     .Variant(TextFieldVariant::Outlined)
-                    .OnChanged([archive_input](const TextEditingValue& v) mutable { archive_input = v; })
-                    .With(Grow(1.0F)),
+                    .OnChanged([archive_input](const TextEditingValue& v) { archive_input = v; })
+                    .With(Grow()),
                 ActionButton(
                     "添加目录",
                     ButtonTone::Secondary,
                     [store, tasks, toast, archive_input] {
-                        const std::string val = archive_input.Get().text;
+                        const std::string& val = archive_input->text;
                         if (val.empty()) {
                             toast.Show("请输入归档目录路径");
                             return;
@@ -262,7 +262,7 @@ View ConfigCliExtensionsCard(
             }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center)),
             archive_rows.empty()
                 ? Text("尚未配置离线归档目录", TextRole::Body)
-                      .Style(TextStyle{.foreground = theme.colors.on_surface_variant})
+                      .With(Foreground(theme.colors.on_surface_variant))
                 : View(Column(std::move(archive_rows)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch))),
         }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch))
     ).Key("settings-cli-ext-card");
@@ -453,7 +453,6 @@ View ScriptRunnerCard(
     ).Key("settings-script-runner-card");
 }
 
-[[huxerui::composable]]
 View SelfHomeSetupCard(
     std::shared_ptr<XlingsStore> store,
     TaskScope tasks,
@@ -488,9 +487,7 @@ View SelfHomeSetupCard(
                     "初始化目录 (self init)",
                     ButtonTone::Secondary,
                     [dialog, store, tasks, toast] {
-                        dialog.Show([store, tasks, toast](DialogContext ctx) {
-                            return SelfInitDialogContent(ctx, store, tasks, toast);
-                        });
+                        dialog.Show(SelfInitDialogContent, store, tasks, toast);
                     },
                     true,
                     icons::PlusIcon(),
@@ -651,13 +648,13 @@ View AppUpdateSection(
     items.push_back(
         Row {
             Text("软件自更新", TextRole::Label)
-                .Style(TextStyle{.font = Font::System(13.5F).WithWeight(FontWeight::SemiBold)}),
+                .Style(PrimaryTextStyle(theme, 13.5F, FontWeight::SemiBold)),
             StatusBadge(badge_text, badge_fg, badge_bg),
-            Spacer{}.With(Grow(1.0F)),
+            Spacer(),
             upd.checked_at.empty()
                 ? View{}
                 : Text("上次检查: " + upd.checked_at, TextRole::Label)
-                      .Style(TextStyle{.font = Font::Monospace(11.5F), .foreground = theme.colors.on_surface_variant}),
+                      .Style(MonoTextStyle(theme, 11.5F, FontWeight::Regular, true)),
         }.With(Spacing(8.0F), CrossAlign(CrossAxisAlignment::Center))
     );
     items.push_back(Flow(std::move(action_buttons)).With(Spacing(8.0F)));
@@ -792,12 +789,12 @@ View XlingsLogsCard(
 
     View file_list_view = file_rows.empty()
         ? Text("暂无 xlings 本地日志文件（点击右上角刷新日志）", TextRole::Body)
-              .Style(TextStyle{.foreground = theme.colors.on_surface_variant})
+              .With(Foreground(theme.colors.on_surface_variant))
         : View(
               ScrollView(
                   Column(std::move(file_rows)).With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch))
               ).ScrollAxis(Axis::Vertical)
-                  .With(Frame{.height = 148.0F}, ScrollBar{})
+                  .With(Frame{.height = 148.0F}, ScrollBar())
           );
 
     return Card(

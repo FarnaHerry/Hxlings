@@ -1,6 +1,6 @@
 [package]
 name        = "hxlings"
-version     = "0.2.1"
+version     = "0.2.2"
 standard    = "c++23"
 description = "Desktop GUI manager for xlings built with mcpp and HuxerUI"
 license     = "MIT"
@@ -17,7 +17,7 @@ resources = "resources"
 icon = "platform/windows/app.ico"
 
 [dependencies.huxerui]
-huxerui = "0.5.5"
+huxerui = "0.7.0"
 
 [dependencies.mcpplibs]
 os = "0.4.5"

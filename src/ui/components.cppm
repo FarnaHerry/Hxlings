@@ -109,15 +109,15 @@ TextFieldStyle BuildSearchTextFieldStyle(const ThemeSpec& theme) {
     };
 }
 
-IconButtonStyle BuildSearchClearActionStyle(const ThemeSpec& theme) {
+IconButtonStyle BuildCompactIconButtonStyle(const ThemeSpec& theme, float icon_size = 14.0F, float hit_size = 26.0F) {
     Color disabled_fg = theme.colors.on_surface;
     disabled_fg.alpha *= theme.interactions.disabled_opacity;
     return IconButtonStyle{
         .foreground = theme.colors.on_surface_variant,
         .disabled_foreground = disabled_fg,
-        .icon_size = 14.0F,
-        .minimum_interactive_size = 26.0F,
-        .state_layer_size = 24.0F,
+        .icon_size = icon_size,
+        .minimum_interactive_size = hit_size,
+        .state_layer_size = hit_size - 2.0F,
         .corner_radius = theme.shapes.full,
         .indication = std::nullopt,
     };
@@ -134,7 +134,6 @@ enum class ButtonTone {
     Ghost,
 };
 
-[[huxerui::composable]]
 View InlineSpinner(float size, Color color) {
     Color track = color;
     track.alpha *= 0.22F;
@@ -151,7 +150,10 @@ View InlineSpinner(float size, Color color) {
         .maximum_indeterminate_arc_fraction = 0.28F,
         .animation_duration = 0.9,
     });
-    return Theme(std::move(overrides), ProgressCircle().With(Frame{.width = size, .height = size}));
+    return Theme {
+        std::move(overrides),
+        ProgressCircle().With(Frame{.width = size, .height = size}),
+    };
 }
 
 [[huxerui::composable]]
@@ -232,7 +234,8 @@ View ActionButton(
         items.push_back(
             Text(label, TextRole::Label)
                 .Style(TextStyle{
-                    .font = Font::System(compact ? 12.5F : 13.5F).WithWeight(FontWeight::Medium),
+                    .font = Font::FromFamily(theme.typography.family, compact ? 12.5F : 13.5F)
+                                .WithWeight(FontWeight::Medium),
                     .foreground = fg,
                 })
         );
@@ -240,7 +243,7 @@ View ActionButton(
 
     const EdgeInsets pad = compact
                                ? EdgeInsets::Symmetric(10.0F, 5.0F)
-                               : EdgeInsets::Symmetric(14.0F, 8.0F);
+                               : EdgeInsets::Symmetric(14.0F, theme.spacing.small);
 
     Indication ind{
         .hover = IndicationLayer{.fill = hover_overlay},
@@ -254,7 +257,7 @@ View ActionButton(
             CrossAlign(CrossAxisAlignment::Center),
             Background(bg),
             Border{border_col, border_w},
-            CornerRadius(8.0F),
+            CornerRadius(theme.shapes.small),
             std::move(ind),
             Focusable(interactive),
             Enabled(interactive),
@@ -264,7 +267,6 @@ View ActionButton(
         .OnClick(std::move(on_click));
 }
 
-[[huxerui::composable]]
 View RefreshButton(
     std::string label,
     std::function<void()> on_click,
@@ -298,26 +300,26 @@ View SearchBox(State<TextEditingValue> value, SearchBoxOptions options = {}) {
     const ThemeSpec& theme = UseTheme();
     ThemeDefinition overrides;
     overrides.Set(detail::BuildSearchTextFieldStyle(theme));
-    overrides.Set(detail::BuildSearchClearActionStyle(theme));
+    overrides.Set(detail::BuildCompactIconButtonStyle(theme, 14.0F, 26.0F));
 
     TextField field = TextField(value)
         .Placeholder(options.placeholder)
         .Variant(TextFieldVariant::Outlined)
         .LeadingIcon(icons::SearchIcon())
-        .OnChanged([value](const TextEditingValue& next) mutable { value = next; });
+        .OnChanged([value](const TextEditingValue& next) { value = next; });
 
     if (options.on_submitted) {
         field = std::move(field).OnSubmitted(options.on_submitted);
     }
 
-    if (!value.Get().text.empty()) {
+    if (!value->text.empty()) {
         const bool blank_label = std::ranges::all_of(options.clear_label, [](unsigned char ch) {
             return std::isspace(ch) != 0;
         });
         const std::string clear_label = blank_label ? std::string("清空搜索") : options.clear_label;
         field = std::move(field)
             .TrailingIcon(icons::CloseIcon(), clear_label)
-            .OnTrailingIconClick([value, on_clear = options.on_clear]() mutable {
+            .OnTrailingIconClick([value, on_clear = options.on_clear] {
                 value = TextEditingValue::FromText("");
                 if (on_clear) {
                     on_clear();
@@ -332,10 +334,9 @@ View SearchBox(State<TextEditingValue> value, SearchBoxOptions options = {}) {
         field = std::move(field).Key(options.input_key);
     }
 
-    return Theme(std::move(overrides), std::move(field));
+    return Theme {std::move(overrides), std::move(field)};
 }
 
-[[huxerui::composable]]
 View StatusBadge(std::string label, Color fg, Color bg) {
     return Row {
         Text(std::move(label), TextRole::Label)
@@ -356,12 +357,12 @@ View Card(View content, float padding = 16.0F) {
     const ThemeSpec& theme = UseTheme();
     const StatusPalette sp = ResolveStatusPalette(theme);
     return Column {
-        std::move(content),
+        content,
     }.With(
         Padding(padding),
         Background(sp.card_bg),
         Border{sp.border_soft, 1.0F},
-        CornerRadius(12.0F),
+        CornerRadius(theme.shapes.medium),
         CrossAlign(CrossAxisAlignment::Stretch)
     );
 }
@@ -382,11 +383,8 @@ View StatCard(
     View body = Column {
         Row {
             Text(std::move(title), TextRole::Label)
-                .Style(TextStyle{
-                    .font = Font::System(13.0F).WithWeight(FontWeight::Medium),
-                    .foreground = theme.colors.on_surface_variant,
-                }),
-            Spacer{}.With(Grow(1.0F)),
+                .Style(MutedTextStyle(theme, 13.0F, FontWeight::Medium)),
+            Spacer(),
             Row {
                 Image(std::move(icon))
                     .Fit(ImageFit::Contain)
@@ -396,31 +394,29 @@ View StatCard(
             }.With(
                 Padding(6.0F),
                 Background(WithAlpha(accent, 0.14F)),
-                CornerRadius(8.0F)
+                CornerRadius(theme.shapes.small)
             ),
         }.With(CrossAlign(CrossAxisAlignment::Center)),
         Text(std::move(value), TextRole::Title)
-            .Style(TextStyle{
-                .font = Font::System(24.0F).WithWeight(FontWeight::Bold),
-                .foreground = theme.colors.on_surface,
-            }),
+            .Style(PrimaryTextStyle(theme, theme.typography.headline_small, FontWeight::Bold)),
         Text(std::move(subtitle), TextRole::Label)
-            .Style(TextStyle{
-                .font = Font::System(12.0F),
-                .foreground = theme.colors.on_surface_variant,
-            }),
+            .Style(MutedTextStyle(theme, theme.typography.body_small)),
     }.With(
-        Padding(16.0F),
-        Spacing(8.0F),
+        Padding(theme.spacing.medium),
+        Spacing(theme.spacing.small),
         Background(sp.card_bg),
         Border{sp.border_soft, 1.0F},
-        CornerRadius(12.0F),
+        CornerRadius(theme.shapes.medium),
         CrossAlign(CrossAxisAlignment::Stretch)
     );
 
     if (clickable) {
         return std::move(body)
             .With(
+                Indication{
+                    .hover = IndicationLayer{.fill = sp.hover_subtle},
+                    .press = IndicationLayer{.fill = sp.press_subtle},
+                },
                 Focusable(true),
                 PointerCursor(PointerCursorKind::Hand)
             )
@@ -432,27 +428,16 @@ View StatCard(
 [[huxerui::composable]]
 View SectionHeader(std::string title, std::string subtitle = {}, View trailing = {}) {
     const ThemeSpec& theme = UseTheme();
-    std::vector<View> text_col;
-    text_col.push_back(
-        Text(std::move(title), TextRole::Title)
-            .Style(TextStyle{
-                .font = Font::System(16.0F).WithWeight(FontWeight::SemiBold),
-                .foreground = theme.colors.on_surface,
-            })
-    );
-    if (!subtitle.empty()) {
-        text_col.push_back(
-            Text(std::move(subtitle), TextRole::Label)
-                .Style(TextStyle{
-                    .font = Font::System(12.5F),
-                    .foreground = theme.colors.on_surface_variant,
-                })
-        );
-    }
-
     return Row {
-        Column(std::move(text_col)).With(Spacing(3.0F), Grow(1.0F)),
-        std::move(trailing),
+        Column {
+            Text(std::move(title), TextRole::Title)
+                .Style(PrimaryTextStyle(theme, theme.typography.body_large, FontWeight::SemiBold)),
+            subtitle.empty()
+                ? View{}
+                : Text(std::move(subtitle), TextRole::Label)
+                      .Style(MutedTextStyle(theme, 12.5F)),
+        }.With(Spacing(3.0F), Grow()),
+        trailing,
     }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Center));
 }
 
@@ -482,9 +467,9 @@ View ExternalLinkRow(
                 .font = Font::Monospace(12.5F),
                 .foreground = valid ? theme.colors.primary : theme.colors.on_surface,
             })
-            .With(Grow(1.0F)),
+            .With(Grow()),
     }.With(
-        Grow(1.0F),
+        Grow(),
         Spacing(6.0F),
         CrossAlign(CrossAxisAlignment::Center),
         Padding(EdgeInsets::Symmetric(6.0F, 3.0F)),
@@ -504,22 +489,33 @@ View ExternalLinkRow(
         link_btn = std::move(link_btn).Key(std::move(link_key));
     }
 
-    View copy_btn = ActionButton(
-        "",
-        ButtonTone::Ghost,
-        [clipboard, toast, target] {
-            const bool copied = clipboard && clipboard->SupportsSynchronousText() && clipboard->WriteText(target);
-            toast.Show(copied ? "已复制链接" : "复制到剪贴板失败");
-        },
-        !target.empty(),
-        icons::CopyIcon(),
-        true
-    );
+    ThemeDefinition icon_overrides;
+    IconButtonStyle copy_style = detail::BuildCompactIconButtonStyle(theme, 14.0F, 26.0F);
+    copy_style.corner_radius = theme.shapes.small;
+    copy_style.indication = Indication{
+        .hover = IndicationLayer{.fill = sp.hover_subtle},
+        .press = IndicationLayer{.fill = sp.press_subtle},
+    };
+    icon_overrides.Set(std::move(copy_style));
+
+    View copy_btn = Theme {
+        std::move(icon_overrides),
+        IconButton(icons::CopyIcon(), "复制链接")
+            .OnClick([clipboard, toast, target] {
+                const bool copied = clipboard && clipboard->SupportsSynchronousText() && clipboard->WriteText(target);
+                toast.Show(copied ? "已复制链接" : "复制到剪贴板失败");
+            })
+            .With(
+                Enabled(!target.empty()),
+                Tooltip("复制链接"),
+                PointerCursor(!target.empty() ? PointerCursorKind::Hand : PointerCursorKind::Default)
+            ),
+    };
 
     return Row {
-        std::move(link_btn),
-        std::move(copy_btn),
-    }.With(Spacing(4.0F), CrossAlign(CrossAxisAlignment::Center));
+        link_btn,
+        copy_btn,
+    }.With(Spacing(theme.spacing.extra_small), CrossAlign(CrossAxisAlignment::Center));
 }
 
 [[huxerui::composable]]
@@ -533,62 +529,47 @@ View KeyValueRow(
     const ThemeSpec& theme = UseTheme();
     const Font val_font = monospace
                               ? Font::Monospace(12.5F)
-                              : Font::System(13.0F).WithWeight(highlight ? FontWeight::SemiBold : FontWeight::Regular);
+                              : Font::FromFamily(theme.typography.family, 13.0F)
+                                    .WithWeight(highlight ? FontWeight::SemiBold : FontWeight::Regular);
     const bool is_url = IsSafeExternalUrl(value);
     const std::string display_val = (!is_url && IsIsoTimestampWithZone(value))
                                         ? FormatLocalTimestamp(value)
                                         : value;
     View value_view = is_url
-                          ? ExternalLinkRow(std::move(value), std::move(link_key)).With(Grow(1.0F))
+                          ? ExternalLinkRow(std::move(value), std::move(link_key)).With(Grow())
                           : SelectionArea(
                                 Text(display_val.empty() ? std::string("—") : display_val, TextRole::Body)
                                     .Style(TextStyle{
                                         .font = val_font,
                                         .foreground = highlight ? theme.colors.primary : theme.colors.on_surface,
                                     })
-                            ).With(Grow(1.0F));
+                            ).With(Grow());
     return Row {
         Text(std::move(label), TextRole::Label)
-            .Style(TextStyle{
-                .font = Font::System(12.5F).WithWeight(FontWeight::Medium),
-                .foreground = theme.colors.on_surface_variant,
-            })
+            .Style(MutedTextStyle(theme, 12.5F, FontWeight::Medium))
             .With(Frame{.width = 140.0F}),
-        std::move(value_view),
-    }.With(Spacing(12.0F), Padding(EdgeInsets::Symmetric(0.0F, 4.0F)), CrossAlign(CrossAxisAlignment::Start));
+        value_view,
+    }.With(Spacing(12.0F), Padding(EdgeInsets::Symmetric(0.0F, theme.spacing.extra_small)), CrossAlign(CrossAxisAlignment::Start));
 }
 
 [[huxerui::composable]]
 View EmptyState(VectorAsset icon, std::string title, std::string subtitle = {}) {
     const ThemeSpec& theme = UseTheme();
     const StatusPalette sp = ResolveStatusPalette(theme);
-    std::vector<View> items;
-    items.push_back(
+    return Column {
         Image(std::move(icon))
             .Fit(ImageFit::Contain)
             .Tint(sp.icon_muted)
-            .With(Frame{.width = 40.0F, .height = 40.0F})
-    );
-    items.push_back(
+            .With(Frame{.width = 40.0F, .height = 40.0F}),
         Text(std::move(title), TextRole::Title)
-            .Style(TextStyle{
-                .font = Font::System(15.0F).WithWeight(FontWeight::SemiBold),
-                .foreground = theme.colors.on_surface,
-            })
-    );
-    if (!subtitle.empty()) {
-        items.push_back(
-            Text(std::move(subtitle), TextRole::Body)
-                .Style(TextStyle{
-                    .font = Font::System(13.0F),
-                    .foreground = theme.colors.on_surface_variant,
-                })
-                .Align(TextAlign::Center)
-        );
-    }
-
-    return Column(std::move(items)).With(
-        Grow(1.0F),
+            .Style(PrimaryTextStyle(theme, 15.0F, FontWeight::SemiBold)),
+        subtitle.empty()
+            ? View{}
+            : Text(std::move(subtitle), TextRole::Body)
+                  .Style(MutedTextStyle(theme, 13.0F))
+                  .Align(TextAlign::Center),
+    }.With(
+        Grow(),
         Padding(28.0F),
         Spacing(10.0F),
         MainAlign(MainAxisAlignment::Center),
@@ -600,19 +581,20 @@ View EmptyState(VectorAsset icon, std::string title, std::string subtitle = {}) 
 View CodeBox(std::string text, float min_height = 110.0F, float max_height = 250.0F) {
     const ThemeSpec& theme = UseTheme();
     const StatusPalette sp = ResolveStatusPalette(theme);
-    const std::string display = text.empty() ? std::string("(暂无输出)") : std::move(text);
+    const bool is_empty = text.empty();
+    const std::string display = is_empty ? std::string("(暂无输出)") : std::move(text);
 
     return Column {
         ScrollView(
             SelectionArea(
                 Text(display, TextRole::Body)
                     .Style(TextStyle{
-                        .font = Font::Monospace(12.0F),
-                        .foreground = text.empty() ? sp.terminal_muted : sp.terminal_fg,
+                        .font = Font::Monospace(theme.typography.body_small),
+                        .foreground = is_empty ? sp.terminal_muted : sp.terminal_fg,
                     })
             ).With(Padding(12.0F))
         ).ScrollAxis(Axis::Vertical)
-            .With(Grow(1.0F), ScrollBar{}),
+            .With(Grow(), ScrollBar()),
     }.With(
         Frame{.min_height = min_height, .max_height = max_height},
         Background(sp.terminal_bg),
@@ -637,14 +619,14 @@ View ResizableSplit(
     });
     auto grows = UseState(std::array<Grow, 2>{Grow{0.0F}, Grow{1.0F}});
 
-    const auto& cur_frames = frames.Get();
-    const auto& cur_grows = grows.Get();
+    const std::array<Frame, 2>& cur_frames = frames;
+    const std::array<Grow, 2>& cur_grows = grows;
 
     return SplitLayout {
         View(left).With(cur_frames[0], cur_grows[0]).Key("split-left"),
         View(right).With(cur_frames[1], cur_grows[1]).Key("split-right"),
     }.Orientation(Axis::Horizontal)
-        .OnChanged([frames, grows, min_left_width, max_left_width](const std::vector<SplitChange>& changes) mutable {
+        .OnChanged([frames, grows, min_left_width, max_left_width](const std::vector<SplitChange>& changes) {
             auto next_frames = frames.Get();
             auto next_grows = grows.Get();
             for (const auto& ch : changes) {
@@ -661,7 +643,7 @@ View ResizableSplit(
             frames = std::move(next_frames);
             grows = std::move(next_grows);
         })
-        .With(Grow(1.0F));
+        .With(Grow());
 }
 
 [[huxerui::composable]]
@@ -670,20 +652,17 @@ View DialogCardShell(std::string title, View body, View actions, float width = 4
     const StatusPalette sp = ResolveStatusPalette(theme);
     return Column {
         Text(std::move(title), TextRole::Title)
-            .Style(TextStyle{
-                .font = Font::System(18.0F).WithWeight(FontWeight::Bold),
-                .foreground = theme.colors.on_surface,
-            }),
-        std::move(body),
-        std::move(actions),
+            .Style(PrimaryTextStyle(theme, 18.0F, FontWeight::Bold)),
+        body,
+        actions,
     }.With(
-        Frame{.width = width},
+        Frame{.width = width, .max_width = width},
         Padding(22.0F),
-        Spacing(16.0F),
+        Spacing(theme.spacing.medium),
         Background(theme.colors.surface),
         Border{sp.border_soft, 1.0F},
         CornerRadius(14.0F),
-        Shadow{sp.shadow_elevated, {}, 24.0F, 0.0F},
+        Shadow{sp.shadow_elevated, {}, theme.elevation.high, 0.0F},
         CrossAlign(CrossAxisAlignment::Stretch)
     );
 }
@@ -704,7 +683,8 @@ View ShortcutsDialogContent(DialogContext ctx) {
             rows.push_back(
                 Text(item.group, TextRole::Label)
                     .Style(TextStyle{
-                        .font = Font::System(12.0F).WithWeight(FontWeight::SemiBold),
+                        .font = Font::FromFamily(theme.typography.family, theme.typography.body_small)
+                                    .WithWeight(FontWeight::SemiBold),
                         .foreground = theme.colors.primary,
                     })
                     .With(Padding(EdgeInsets{.top = rows.empty() ? 0.0F : 6.0F}))
@@ -714,28 +694,22 @@ View ShortcutsDialogContent(DialogContext ctx) {
         rows.push_back(
             Row {
                 Text(item.description, TextRole::Body)
-                    .Style(TextStyle{
-                        .font = Font::System(13.0F),
-                        .foreground = theme.colors.on_surface,
-                    })
-                    .With(Grow(1.0F)),
+                    .Style(PrimaryTextStyle(theme, 13.0F))
+                    .With(Grow()),
                 Row {
                     Text(item.keys, TextRole::Label)
-                        .Style(TextStyle{
-                            .font = Font::Monospace(12.0F).WithWeight(FontWeight::SemiBold),
-                            .foreground = theme.colors.on_surface,
-                        }),
+                        .Style(MonoTextStyle(theme, theme.typography.body_small, FontWeight::SemiBold)),
                 }.With(
-                    Padding(EdgeInsets::Symmetric(8.0F, 3.0F)),
+                    Padding(EdgeInsets::Symmetric(theme.spacing.small, 3.0F)),
                     Background(sp.muted_bg),
                     Border{sp.border_soft, 1.0F},
                     CornerRadius(6.0F)
                 ),
             }.With(
-                Padding(EdgeInsets::Symmetric(8.0F, 5.0F)),
+                Padding(EdgeInsets::Symmetric(theme.spacing.small, 5.0F)),
                 Spacing(10.0F),
                 Background(sp.card_elevated_bg),
-                CornerRadius(8.0F),
+                CornerRadius(theme.shapes.small),
                 CrossAlign(CrossAxisAlignment::Center)
             ).Key("sc-row-" + std::to_string(i))
         );
@@ -746,23 +720,20 @@ View ShortcutsDialogContent(DialogContext ctx) {
             kIsMacOs ? "当前运行于 macOS（主修饰键为 ⌘ Command）"
                      : "当前主修饰键为 Ctrl（macOS 自动映射为 ⌘ Command）",
             TextRole::Label
-        ).Style(TextStyle{
-            .font = Font::System(12.0F),
-            .foreground = theme.colors.on_surface_variant,
-        }),
+        ).Style(MutedTextStyle(theme, theme.typography.body_small)),
         ScrollView(
             Column(std::move(rows))
                 .With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Stretch))
         ).ScrollAxis(Axis::Vertical)
-            .With(Frame{.max_height = 320.0F}, ScrollBar{}),
+            .With(Frame{.max_height = 320.0F}, ScrollBar()),
     }.With(Spacing(10.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
     View actions = Row {
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         ActionButton("关闭", ButtonTone::Primary, [ctx] { ctx.Dismiss(); }),
     }.With(CrossAlign(CrossAxisAlignment::Center));
 
-    return DialogCardShell("快捷键一览", std::move(body), std::move(actions), 540.0F).Key("shortcuts-dialog");
+    return DialogCardShell("快捷键一览", body, actions, 540.0F).Key("shortcuts-dialog");
 }
 
 } // namespace hxlings

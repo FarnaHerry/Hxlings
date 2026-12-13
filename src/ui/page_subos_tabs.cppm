@@ -79,7 +79,7 @@ View SubosPolicyTabView(
                 Column {
                     Row {
                         Text(g.gate, TextRole::Body)
-                            .Style(TextStyle{.font = Font::Monospace(12.5F).WithWeight(FontWeight::SemiBold)}),
+                            .Style(MonoTextStyle(theme, 12.5F, FontWeight::SemiBold)),
                         StatusBadge(
                             g.enforced ? "已实施" : "未实施",
                             g.enforced ? sp.success : sp.warning,
@@ -118,8 +118,8 @@ View SubosPolicyTabView(
                     Row {
                         StatusBadge(r.kind.empty() ? std::string("req") : r.kind, sp.warning, sp.warning_bg),
                         Text("#" + r.id + " " + r.resource, TextRole::Body)
-                            .Style(TextStyle{.font = Font::Monospace(12.5F).WithWeight(FontWeight::SemiBold)})
-                            .With(Grow(1.0F)),
+                            .Style(MonoTextStyle(theme, 12.5F, FontWeight::SemiBold))
+                            .With(Grow()),
                     }.With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Center)),
                     (r.detail.empty() && r.requested_at.empty())
                         ? View{}
@@ -370,7 +370,7 @@ View SubosSessionsTabView(
                 Column {
                     Row {
                         Text(s.id.empty() ? std::string("session") : s.id, TextRole::Body)
-                            .Style(TextStyle{.font = Font::Monospace(12.5F).WithWeight(FontWeight::SemiBold)}),
+                            .Style(MonoTextStyle(theme, 12.5F, FontWeight::SemiBold)),
                         s.backend.empty() ? View{} : StatusBadge(s.backend, sp.info, sp.info_bg),
                         s.state.empty() ? View{} : StatusBadge(s.state, sp.success, sp.success_bg),
                     }.With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Center)),
@@ -404,8 +404,8 @@ View SubosSessionsTabView(
                             is_err ? sp.danger_bg : sp.warning_bg
                         ),
                         Text((f.instance.empty() ? "" : (f.instance + " · ")) + f.check, TextRole::Body)
-                            .Style(TextStyle{.font = Font::System(13.0F).WithWeight(FontWeight::SemiBold)})
-                            .With(Grow(1.0F)),
+                            .Style(PrimaryTextStyle(theme, 13.0F, FontWeight::SemiBold))
+                            .With(Grow()),
                     }.With(Spacing(6.0F), CrossAlign(CrossAxisAlignment::Center)),
                     f.detail.empty()
                         ? View{}
@@ -434,7 +434,7 @@ View SubosSessionsTabView(
                 Column {
                     Row {
                         Text(rs.id.empty() ? std::string("session") : rs.id, TextRole::Body)
-                            .Style(TextStyle{.font = Font::Monospace(12.5F).WithWeight(FontWeight::SemiBold)}),
+                            .Style(MonoTextStyle(theme, 12.5F, FontWeight::SemiBold)),
                         StatusBadge("exit " + std::to_string(rs.exit_code),
                                     rs.exit_code == 0 ? sp.success : sp.danger,
                                     rs.exit_code == 0 ? sp.success_bg : sp.danger_bg),

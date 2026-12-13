@@ -9,7 +9,7 @@ description: >-
 
 # HuxerUI & Pure C++23 Modules Development Skill
 
-本指南覆盖 Hxlings 项目在 **纯 C++23 Modules + HuxerUI 0.5.5 + mcpplibs.os** 约束下的日常开发与 UI/任务队列对齐流程，不重复 `AGENTS.md` 中的顶层红线。
+本指南覆盖 Hxlings 项目在 **纯 C++23 Modules + HuxerUI 0.7.0 + mcpplibs.os** 约束下的日常开发与 UI/任务队列对齐流程，不重复 `AGENTS.md` 中的顶层红线。
 
 ## 0. 衔接 HuxerUI 官方 Skill（按需查阅）
 
@@ -17,8 +17,9 @@ description: >-
 ```bash
 find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKILL.md'
 ```
-- UI 布局 / 主题 / 窗口 / 托盘：`references/theme-animation-presentation.md`（含 `UseSystemThemeBrightness()`）与 `references/navigation-and-window.md`（含 `quit_on_last_window_closed`、`OpenWindow`、`SystemTrayHandle`）。
-- 异步任务队列 / 生命周期 / 回调：`references/fundamentals.md` 中的 `Lifecycle and tasks` 与 `Callback integration`。
+- UI 设计模式 / 暗色模式防坑 / 屏幕骨架：`references/ui-patterns.md`（使用 `.Style(TextStyle{.font = ...})` 时必须显式指定 `.foreground`，否则暗色模式下回退默认深灰；尽量使用 `Foreground(...)`、`theme.spacing`/`theme.shapes`、`Spacer()`、`Grow()`、`ScrollBar()`、`FillViewport()` 与 `ForEach`）。
+- UI 布局 / 主题 / 窗口 / 托盘：`references/theme-animation-presentation.md`（含 `UseSystemThemeBrightness()`、`ThemeDefinition` 覆盖规则）与 `references/navigation-and-window.md`（含 `quit_on_last_window_closed`、`OpenWindow`、`SystemTrayHandle`、`MenuBar`）。
+- 异步任务队列 / 生命周期 / 网络流：`references/fundamentals.md`（`Lifecycle and tasks` / `Callback integration`）与 `references/resources-files-network.md`（0.7.0 统一 `HttpClient::SendAsync()` → move-only `HttpResponse`，经 `StatusCode()` / `ReadStringAsync()` / `ReadBytesAsync()` / `Body()` 读取）。
 
 ## 1. 纯 C++23 Modules 与跨平台系统调用
 
@@ -35,7 +36,11 @@ find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKI
 
 ## 2. HuxerUI 组件与资源约定
 
-1. **组件签名**：凡调用 `UseService`、`UseTheme`、`UseState`、`UseWindow`、`UseDialog`、`UseToast`、`UseApplication`、`UseApplicationTaskScope`、`UseViewHandle` 或 `Lifecycle` 的视图函数必须标注 `[[huxerui::composable]]`。
+1. **组件签名与值语义**：
+   - 仅在调用 `UseService`、`UseTheme`、`UseState`、`UseWindow`、`UseDialog`、`UseToast`、`UseMenu`、`UseApplication`、`UseApplicationTaskScope`、`UseViewHandle` 或 `Lifecycle`（或需要独立重组边界）的函数定义上标注 `[[huxerui::composable]]`；不调用 Hook 的纯视图工厂（如 `StatusBadge`、`InlineSpinner`、`RefreshButton`）与 `App()` 入口不加标注。
+   - 优先使用 `hxlings.theme` 的 `AppThemeDefinition`、`PrimaryTextStyle`、`MutedTextStyle`、`MonoTextStyle` 与 `Foreground(...)`；严禁写缺少 `.foreground` 的 `TextStyle{.font = ...}`。
+   - `View` 为写时复制值类型，向容器传参或返回局部 `View` 时直接按值传递（避免例行 `std::move`）；`State<T>` 可直接隐式读取与 `state->member` 访问，且 `operator=`/`Update` 为 `const` 方法无需冗余 `mutable`。
+   - 居中受限卡片/弹窗统一配对 `Frame{.width = W, .max_width = W}`，表单/设置页 `ScrollView` 使用 `.FillViewport().With(Grow(), ScrollBar())`。
 2. **句柄、任务队列与轻量级生命周期**：
    - `WindowHandle` 无默认构造器，保存到成员时使用 `std::optional<WindowHandle>`，并在 `MainShell` 挂载/卸载 `Lifecycle` 中配对绑定与重置（同步管理 `active_toast`，配合 `ShowToastSafe` 防止窗口销毁后误触发）。
    - `Application` 设置 `.quit_on_last_window_closed = false`，系统托盘（`SystemTrayHandle`）与 `ensure_main_window`（`OpenWindow` 重建）由 `InstallApplication` 应用级钩子持有，禁止用捕获 `shared_ptr<XlingsStore>` 自循环，应使用 `std::weak_ptr`。
@@ -53,4 +58,4 @@ find ~/.mcpp/xpkgs/huxerui-x-huxerui -path '*/skills/huxerui-app-development/SKI
    ```bash
    mcpp clean && mcpp build && mcpp test
    ```
-   确认输出 `UI layout test passed with 0 anomalies.` 与 `4 passed; 0 failed`。
+   确认输出 `UI layout test passed with 0 anomalies.` 与 `5 passed; 0 failed`。

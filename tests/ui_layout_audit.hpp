@@ -96,8 +96,9 @@ void AuditCurrentScreen(
     const std::string scope = sc.str();
 
     // 1. Shell sidebar nav buttons
-    const std::array<const char*, 7> nav_keys{
-        "nav-dashboard", "nav-packages", "nav-store", "nav-subos", "nav-luban", "nav-indexes", "nav-settings"
+    const std::array<const char*, 8> nav_keys{
+        "nav-dashboard", "nav-packages", "nav-store", "nav-subos",
+        "nav-luban", "nav-mcpp", "nav-indexes", "nav-settings"
     };
     std::vector<UiNodeInfo> nav_nodes;
     for (const char* nk : nav_keys) {

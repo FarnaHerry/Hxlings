@@ -23,7 +23,7 @@ View McppNotInstalledView(
 ) {
     const ThemeSpec& theme = UseTheme();
     return Column {
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         Card(
             Column {
                 EmptyState(
@@ -32,7 +32,7 @@ View McppNotInstalledView(
                     "mcpp 是与 xlings 深度绑定的现代 C++23 模块构建工具；可通过 xlings 一键安装 xim:mcpp。"
                 ),
                 Row {
-                    Spacer{}.With(Grow(1.0F)),
+                    Spacer(),
                     ActionButton(
                         "通过 xlings 安装 mcpp (xim:mcpp)",
                         ButtonTone::Primary,
@@ -47,14 +47,14 @@ View McppNotInstalledView(
                         true,
                         icons::RefreshIcon()
                     ),
-                    Spacer{}.With(Grow(1.0F)),
+                    Spacer(),
                 }.With(Spacing(10.0F)),
             }.With(Spacing(14.0F), CrossAlign(CrossAxisAlignment::Stretch))
-        ).With(Frame{.width = 520.0F}),
-        Spacer{}.With(Grow(1.0F)),
+        ).With(Frame{.width = 520.0F, .max_width = 520.0F}),
+        Spacer(),
     }.With(
-        Padding(24.0F),
-        Grow(1.0F),
+        Padding(theme.spacing.large),
+        Grow(),
         Background(theme.colors.background),
         CrossAlign(CrossAxisAlignment::Center)
     );
@@ -144,7 +144,7 @@ View McppPage() {
     View tab_bar = Row {
         Tabs({"工具链与目标", "索引与包搜索", "构建缓存", "环境与诊断"}, tab_idx)
             .OnChanged([store](std::size_t idx) { store->mcpp_tab = idx; }),
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
     }.With(
         Padding(EdgeInsets::Symmetric(20.0F, 6.0F)),
         Background(theme.colors.surface),
@@ -165,12 +165,12 @@ View McppPage() {
     }
 
     return Column {
-        std::move(header),
+        header,
         Divider(),
-        std::move(tab_bar),
+        tab_bar,
         Divider(),
-        std::move(content),
-    }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
+        content,
+    }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
 } // namespace hxlings

@@ -63,7 +63,6 @@ std::vector<std::string> SplitCommandArgv(std::string_view line) {
 
 export namespace hxlings {
 
-[[huxerui::composable]]
 View SubosOptionChips(
     const std::vector<std::pair<std::string, std::string>>& options,
     const std::string& selected,
@@ -170,7 +169,7 @@ View NewSubosDialogContent(
                 .Variant(TextFieldVariant::Outlined)
                 .OnChanged([dir_input](const TextEditingValue& v) mutable { dir_input = v; }),
             Text("高级创建参数 (subos new)", TextRole::Label)
-                .Style(TextStyle{.font = Font::System(13.0F).WithWeight(FontWeight::SemiBold)}),
+                .Style(PrimaryTextStyle(theme, 13.0F, FontWeight::SemiBold)),
             TextField(from_input)
                 .Label("派生来源 (--from)")
                 .Placeholder("例如: default 或 subos:luban-core")

@@ -296,7 +296,7 @@ View LubanEnvironmentsTabView(
                         : KeyValueRow("未满足依赖", luban_detail::JoinCsvItems(st_detail.unmet), true),
                     Divider(),
                     Text("在线配置修改 (`luban config " + cur.name + "`)", TextRole::Label)
-                        .Style(TextStyle{.font = Font::System(13.0F).WithWeight(FontWeight::SemiBold)}),
+                        .Style(PrimaryTextStyle(theme, 13.0F, FontWeight::SemiBold)),
                     Text("运行模式 (--mode)", TextRole::Label),
                     LubanOptionChips(
                         edit_modes, cfg_mode.Get(), [cfg_mode](std::string v) mutable { cfg_mode = std::move(v); }, "cfg-mode"),

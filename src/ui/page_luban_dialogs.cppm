@@ -109,7 +109,6 @@ inline std::string DisplayVal(const std::string& val, std::string_view fallback 
 
 export namespace hxlings {
 
-[[huxerui::composable]]
 View LubanOptionChips(
     const std::vector<std::pair<std::string, std::string>>& options,
     const std::string& selected,
@@ -559,12 +558,12 @@ View LubanRollbackDialogContent(
         .With(Frame{.max_height = 330.0F}, ScrollBar{});
 
     View actions = Row {
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         ActionButton("取消", ButtonTone::Secondary, [ctx] { ctx.Dismiss(); }),
         ActionButton("确认回滚", ButtonTone::Danger, submit, true, icons::RefreshIcon()),
     }.With(Spacing(10.0F));
 
-    return DialogCardShell("回滚 Luban 环境 (" + env_name + ")", std::move(body), std::move(actions), 500.0F)
+    return DialogCardShell("回滚 Luban 环境 (" + env_name + ")", body, actions, 500.0F)
         .Key("luban-rollback-dialog");
 }
 
@@ -575,7 +574,6 @@ View LubanNotInstalledView(
     ToastHandle toast
 ) {
     const ThemeSpec& theme = UseTheme();
-    const StatusPalette sp = ResolveStatusPalette(theme);
     return Column {
         Card(
             Column {
@@ -586,15 +584,12 @@ View LubanNotInstalledView(
                         .With(Frame{.width = 28.0F, .height = 28.0F}),
                     Column {
                         Text("未检测到 Luban CLI (`luban`)", TextRole::Title)
-                            .Style(TextStyle{
-                                .font = Font::System(17.0F).WithWeight(FontWeight::Bold),
-                                .foreground = theme.colors.on_surface,
-                            }),
+                            .Style(PrimaryTextStyle(theme, 17.0F, FontWeight::Bold)),
                         Text(
                             "LubanOS 负责容器化沙箱、独立 Rootfs 发行版与 QEMU/KVM 桌面环境；安装 `xim:luban` 后即可在此统一编排管理。",
                             TextRole::Body
-                        ).Style(TextStyle{.foreground = theme.colors.on_surface_variant}),
-                    }.With(Spacing(4.0F), Grow(1.0F)),
+                        ).With(Foreground(theme.colors.on_surface_variant)),
+                    }.With(Spacing(theme.spacing.extra_small), Grow()),
                 }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Center)),
                 Flow {
                     ActionButton(
@@ -614,16 +609,16 @@ View LubanNotInstalledView(
                     RefreshButton(
                         "重新检测",
                         [store, tasks] { store->RefreshLuban(tasks, true); },
-                        store->loading_luban.Get(),
+                        store->loading_luban,
                         ButtonTone::Secondary,
                         true,
                         false
                     ).Key("luban-redetect-btn"),
-                }.With(Spacing(8.0F)),
+                }.With(Spacing(theme.spacing.small)),
             }.With(Spacing(14.0F), CrossAlign(CrossAxisAlignment::Stretch)),
             20.0F
         ),
-    }.With(Grow(1.0F), Padding(20.0F), Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
+    }.With(Grow(), Padding(20.0F), Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
 } // namespace hxlings

@@ -42,18 +42,18 @@ View SelfLogTraceDialogContent(
         ? View(Row {
               InlineSpinner(16.0F, theme.colors.primary),
               Text("正在读取 xlings self log 详情...", TextRole::Body)
-                  .Style(TextStyle{.foreground = theme.colors.on_surface_variant}),
+                  .With(Foreground(theme.colors.on_surface_variant)),
           }.With(Spacing(10.0F), CrossAlign(CrossAxisAlignment::Center), Padding(EdgeInsets::Symmetric(4.0F, 16.0F))))
         : CodeBox(detail, 120.0F, 220.0F);
 
     View body = Column {
-        std::move(meta),
+        meta,
         KeyValueRow("命令", entry.command, false, true),
-        std::move(content_view),
+        content_view,
     }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
     View actions = Row {
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         ActionButton(
             "复制详情",
             ButtonTone::Ghost,
@@ -71,7 +71,7 @@ View SelfLogTraceDialogContent(
         ActionButton("关闭", ButtonTone::Primary, [ctx] { ctx.Dismiss(); }, true, std::nullopt, true),
     }.With(Spacing(10.0F));
 
-    return DialogCardShell("操作日志详情 (xlings self log)", std::move(body), std::move(actions), 620.0F)
+    return DialogCardShell("操作日志详情 (xlings self log)", body, actions, 620.0F)
         .Key("selflog-trace-dialog");
 }
 
@@ -555,18 +555,19 @@ View DashboardPage() {
 
     return ScrollView(
         Column {
-            std::move(hero_card),
-            std::move(compat_card),
-            std::move(stats_row),
-            std::move(health_card),
-            std::move(logs_card),
+            hero_card,
+            compat_card,
+            stats_row,
+            health_card,
+            logs_card,
         }.With(
             Padding(22.0F),
-            Spacing(16.0F),
+            Spacing(theme.spacing.medium),
             CrossAlign(CrossAxisAlignment::Stretch)
         )
     ).ScrollAxis(Axis::Vertical)
-        .With(Grow(1.0F), ScrollBar{})
+        .FillViewport()
+        .With(Grow(), ScrollBar())
         .Key("dashboard-scroll");
 }
 

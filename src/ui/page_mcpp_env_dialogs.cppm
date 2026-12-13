@@ -49,33 +49,33 @@ View McppInstallToolchainDialogContent(
 
     View body = Column {
         Text("选择编译器家族并输入版本号（留空安装默认最新可用版本）：", TextRole::Label)
-            .Style(TextStyle{.foreground = theme.colors.on_surface_variant}),
-        Tabs({"llvm", "gcc"}, family_idx.Get())
-            .OnChanged([family_idx](std::size_t idx) mutable { family_idx = idx; }),
+            .With(Foreground(theme.colors.on_surface_variant)),
+        Tabs({"llvm", "gcc"}, family_idx)
+            .OnChanged([family_idx](std::size_t idx) { family_idx = idx; }),
         TextField(version_input)
             .Label("版本号 (可选)")
             .Placeholder("例如: 23.1.6 或 16.2.0")
             .Variant(TextFieldVariant::Outlined)
-            .OnChanged([version_input](const TextEditingValue& v) mutable { version_input = v; }),
+            .OnChanged([version_input](const TextEditingValue& v) { version_input = v; }),
     }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
     View actions = Row {
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         ActionButton("取消", ButtonTone::Ghost, [ctx] { ctx.Dismiss(); }),
         ActionButton(
             "开始安装",
             ButtonTone::Primary,
             [ctx, store, tasks, toast, cur_family, version_input] {
-                const std::string ver = mcpp_ui_detail::TrimText(version_input.Get().text);
+                const std::string ver = mcpp_ui_detail::TrimText(version_input->text);
                 ctx.Dismiss();
                 store->InstallMcppToolchainAsync(tasks, toast, cur_family, ver);
             },
             true,
             icons::DownloadIcon()
         ),
-    }.With(Spacing(8.0F));
+    }.With(Spacing(theme.spacing.small));
 
-    return DialogCardShell("安装 mcpp 私有工具链", std::move(body), std::move(actions), 440.0F)
+    return DialogCardShell("安装 mcpp 私有工具链", body, actions, 440.0F)
         .Key("mcpp-install-toolchain-dialog");
 }
 
@@ -96,21 +96,21 @@ View McppAddIndexDialogContent(
 
     View body = Column {
         Text("向 mcpp 全局配置添加自定义 C++23 包索引仓库：", TextRole::Label)
-            .Style(TextStyle{.foreground = theme.colors.on_surface_variant}),
+            .With(Foreground(theme.colors.on_surface_variant)),
         TextField(name_input)
             .Label("索引名称")
             .Placeholder("例如: my-index")
             .Variant(TextFieldVariant::Outlined)
-            .OnChanged([name_input](const TextEditingValue& v) mutable { name_input = v; }),
+            .OnChanged([name_input](const TextEditingValue& v) { name_input = v; }),
         TextField(url_input)
             .Label("Git 仓库地址")
             .Placeholder("https://github.com/org/mcpp-index.git")
             .Variant(TextFieldVariant::Outlined)
-            .OnChanged([url_input](const TextEditingValue& v) mutable { url_input = v; }),
+            .OnChanged([url_input](const TextEditingValue& v) { url_input = v; }),
     }.With(Spacing(12.0F), CrossAlign(CrossAxisAlignment::Stretch));
 
     View actions = Row {
-        Spacer{}.With(Grow(1.0F)),
+        Spacer(),
         ActionButton("取消", ButtonTone::Ghost, [ctx] { ctx.Dismiss(); }),
         ActionButton(
             "添加索引",
@@ -122,9 +122,9 @@ View McppAddIndexDialogContent(
             valid,
             icons::PlusIcon()
         ),
-    }.With(Spacing(8.0F));
+    }.With(Spacing(theme.spacing.small));
 
-    return DialogCardShell("添加 mcpp 索引仓库", std::move(body), std::move(actions), 460.0F)
+    return DialogCardShell("添加 mcpp 索引仓库", body, actions, 460.0F)
         .Key("mcpp-add-index-dialog");
 }
 

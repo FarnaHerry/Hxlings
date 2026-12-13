@@ -114,12 +114,10 @@ View PackagesPage() {
                 "批量更新",
                 ButtonTone::Primary,
                 [dialog, store, tasks, toast] {
-                    if (!store->has_scanned_updates.Get() && !store->scanning_updates.Get() && !store->skip_initial_refresh) {
+                    if (!store->has_scanned_updates && !store->scanning_updates && !store->skip_initial_refresh) {
                         store->ScanUpdatablePackages(tasks);
                     }
-                    dialog.Show([store, tasks, toast](DialogContext ctx) {
-                        return BatchUpdateDialogContent(ctx, store, tasks, toast);
-                    });
+                    dialog.Show(BatchUpdateDialogContent, store, tasks, toast);
                 },
                 true,
                 icons::DownloadIcon(),
@@ -129,12 +127,10 @@ View PackagesPage() {
                 "批量清理",
                 ButtonTone::Secondary,
                 [dialog, store, tasks, toast] {
-                    if (!store->has_scanned_expired.Get() && !store->scanning_expired.Get() && !store->skip_initial_refresh) {
+                    if (!store->has_scanned_expired && !store->scanning_expired && !store->skip_initial_refresh) {
                         store->ScanExpiredVersions(tasks);
                     }
-                    dialog.Show([store, tasks, toast](DialogContext ctx) {
-                        return BatchPruneDialogContent(ctx, store, tasks, toast);
-                    });
+                    dialog.Show(BatchPruneDialogContent, store, tasks, toast);
                 },
                 true,
                 icons::TrashIcon(),
@@ -706,10 +702,10 @@ View PackagesPage() {
     }
 
     return Column {
-        std::move(toolbar),
+        toolbar,
         Divider(),
-        ResizableSplit(std::move(left_pane), std::move(right_pane), 280.0F, 220.0F, 480.0F),
-    }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
+        ResizableSplit(left_pane, right_pane, 280.0F, 220.0F, 480.0F),
+    }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
 } // namespace hxlings

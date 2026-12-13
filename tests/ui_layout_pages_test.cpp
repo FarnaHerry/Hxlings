@@ -535,10 +535,16 @@ void AuditAllPagesAtViewport(
     SafeTap(ctx, vp_tag + " / Settings[AppReset]", ui.Find(UiSelector::Text("Hxlings 应用设置")), "Hxlings 应用设置");
     ui.Pump();
 
-    // Dark mode check on Dashboard & Settings
+    // Dark mode check on Dashboard, Settings (App & XlingsConfig), and ExternalLinkRow IconButton semantics
     store->SetDarkMode(true);
     ui.Pump();
     AuditCurrentScreen(ctx, ui, w, h, "Settings(Dark)", "page-settings");
+    if (SafeTap(ctx, vp_tag + " / Settings(Dark)[XlingsConfig]", ui.Find(UiSelector::Text("xlings 全局配置")), "xlings 全局配置")) {
+        ui.Pump();
+        AuditCurrentScreen(ctx, ui, w, h, "Settings(Dark)[XlingsConfig]", "page-settings");
+        SafeTap(ctx, vp_tag + " / Settings(Dark)[AppReset]", ui.Find(UiSelector::Text("Hxlings 应用设置")), "Hxlings 应用设置");
+        ui.Pump();
+    }
     SafeTap(ctx, vp_tag + " / Dashboard(Dark)", ui.Find(UiSelector::Key("nav-dashboard")), "nav-dashboard");
     ui.Pump();
     AuditCurrentScreen(ctx, ui, w, h, "Dashboard(Dark)", "page-dashboard");

@@ -348,9 +348,9 @@ View StorePage() {
             .Key("store-results-list");
 
         left_pane = Column {
-            std::move(results_header),
-            std::move(results_list),
-        }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
+            results_header,
+            results_list,
+        }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch));
     }
 
     View right_pane = View{};
@@ -570,14 +570,15 @@ View StorePage() {
             Column(std::move(detail_cards))
                 .With(Padding(18.0F), Spacing(14.0F), CrossAlign(CrossAxisAlignment::Stretch))
         ).ScrollAxis(Axis::Vertical)
-            .With(Grow(1.0F), ScrollBar{});
+            .FillViewport()
+            .With(Grow(), ScrollBar());
     }
 
     return Column {
-        std::move(top_bar),
+        top_bar,
         Divider(),
-        ResizableSplit(std::move(left_pane), std::move(right_pane), 340.0F, 250.0F, 520.0F),
-    }.With(Grow(1.0F), CrossAlign(CrossAxisAlignment::Stretch));
+        ResizableSplit(left_pane, right_pane, 340.0F, 250.0F, 520.0F),
+    }.With(Grow(), CrossAlign(CrossAxisAlignment::Stretch));
 }
 
 } // namespace hxlings
